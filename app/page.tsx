@@ -3,6 +3,7 @@
 
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { startChatJob } from '../lib/chat-job-start';
+import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
 import { playerLookupSeed } from '../lib/chat-intent';
 
 import { consumeChatStream, createChatAnswer, normalizePlayerMarkup } from '../lib/chat-stream';
@@ -855,7 +856,7 @@ function renderFormattedText(
     );
   }
 
-  if (imageUrls.size) {
+  if (imageUrls.size && !/<aifball-player\b/i.test(text)) {
     elements.push(
       <div key="chat-images" className="my-4 space-y-3">
         {Array.from(imageUrls).map((url) => (
@@ -865,7 +866,7 @@ function renderFormattedText(
     );
   }
 
-  if (!isStreaming && imageUrls.size === 0 && /لاعب|مسيرة|قصة|تاريخ|ملعب|استاد|ستاد|نادي|رونالدو|ميسي|مبابي|يامال|صلاح|بنزيما|نيمار|player|stadium|club|history|career|story/i.test(userQuery || '')) {
+  if (!isStreaming && imageUrls.size === 0 && shouldFetchAutomaticImage(userQuery || '', text)) {
     elements.push(<AutoChatImage key="auto-player-image" query={userQuery} isDark={isDark} />);
   }
 
@@ -2147,11 +2148,7 @@ export default function FootPlayChat() {
                           <section aria-label={t('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
                             <p className="mb-2 text-sm font-bold text-emerald-500">{t('أسئلة مقترحة', 'Suggested questions')}</p>
                             <div className="flex flex-wrap gap-2">
-                              {((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? [
-                                t('ما أرقام هذا اللاعب في الموسم الحالي؟', 'What are this player’s stats this season?'),
-                                t('ما أبرز بطولاته ومحطات مسيرته؟', 'What are the highlights and trophies of his career?'),
-                                t('متى ينتهي عقده وكم راتبه وقيمته السوقية؟', 'When does his contract expire, and what are his salary and market value?'),
-                               ] : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                              {((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, language === 'en') : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
                                 t('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
                                 t('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
                                 t('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),

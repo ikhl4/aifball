@@ -9,10 +9,12 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/player-identity.ts', 
  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText, { exports: identityModule.exports, module: identityModule });
 
-function renderProfile(status, requestQuery) {
+function renderProfile(status, requestQuery, sourceData = {}, playerName = 'خافي غيرا') {
+  const qualifier=identityModule.exports.qualifiedPlayerLookup(requestQuery || '');
+  const lookupName=qualifier ? `${qualifier.name} (${qualifier.club})` : identityModule.exports.retiredNoorLookup(requestQuery || '') || 'Javi Guerra';
   let hook = 0;
   const react = { ...React, useEffect() {}, useState(initial) {
-    const value = hook++ === 1 ? { key: requestQuery ? 'Javi Guerra (Valencia):2026-2027' : 'Javi Guerra:2026-2027', data: { status, rows: [] } } : initial;
+    const value = hook++ === 1 ? { key: lookupName + ':2026-2027', data: { status, rows: [], ...sourceData } } : initial;
     return [value, () => {}];
   } };
   const m = { exports: {} };
@@ -32,7 +34,7 @@ function renderProfile(status, requestQuery) {
     }
   });
   return renderToStaticMarkup(React.createElement(m.exports.default, {
-    playerName: 'خافي غيرا', requestQuery, details: { lookup_name: 'Javi Guerra', current_season: '2026-2027',
+    playerName, requestQuery, details: { lookup_name: 'Javi Guerra', current_season: '2026-2027',
       image_url: 'https://example.org/unverified.jpg', club: 'نادي غير محسوم',
       season_2026_2027_competitions: 'نادي|بطولة|https://example.org/stats|10|8|2|700|3|1|0|0' }
   }));
@@ -70,4 +72,10 @@ test('identity-only source results hide model facts, photos and season controls'
  const html=renderProfile('identified');
  assert.match(html,/هوية لاعب موثقة دون إحصاءات/);assert.match(html,/لن نستخدم أرقام لاعب آخر/);
  for(const marker of ['<img','<button','<select','example.org','نادي غير محسوم'])assert.ok(!html.includes(marker),marker);
+});
+
+test('qualified retired Noor shows source identity without current-season controls or model statistics',()=>{
+ const html=renderProfile('identified','نعم محمد نور لاعب الاتحاد المعتزل',{careerStatus:'retired',sourceName:'سعوديبيديا'},'محمد نور');
+ assert.match(html,/محمد نور/);assert.match(html,/سعوديبيديا/);assert.match(html,/لاعب معتزل/);assert.match(html,/لا نعرض له إحصاءات الموسم الحالي/);
+ assert.doesNotMatch(html,/<select|<button|2026-2027|example.org/);
 });

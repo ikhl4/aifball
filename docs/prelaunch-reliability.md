@@ -28,6 +28,12 @@ An additional real product defect was found: MatchHighlightCard ignored `order="
 
 ## Validation
 
-2026-11-28: all 174 `.cjs` tests pass (baseline: 160/168), including strict publisher rejection, real recap rendering/order, official-page mismatch rejection and partial-stream identity completion. `git diff --check` passes. Live local adapter checks returned identity-only results for qualified Guerra and Noor. Preview verification follows before review.
+2026-11-28: all 183 tests (`.cjs` and `.mjs`) pass (baseline `.cjs`: 160/168), including strict publisher rejection, real recap rendering/order, official-page mismatch rejection and partial-stream identity completion. `git diff --check` passes. Live local adapter checks returned identity-only results for qualified Guerra and Noor. TypeScript remains at 134 baseline diagnostics with zero new unique diagnostics.
 
 Known limits: identity verification is not full career-statistics coverage; bare names still need disambiguation. Real iPhone background recovery and authenticated cross-account job tests remain unexecuted. This work does not establish overall launch readiness. No production merge is included in this iteration.
+
+## Preview checks
+
+Initial application commit `d0cd8bb75145f0d2eddc7d24a4ff0894a3aac302`, deployment `dpl_2DFkkKwSmsKNWAa9npSNBdnaCSw4`, READY. Public audit: 23 requests, 16 scoped-statistics results, three identity-only results (qualified Guerra and two qualified Noor spellings), four expected bare-name ambiguity/missing results, zero structural violations. See the audit JSON; this is not full biography/numeric accuracy coverage.
+
+Chrome UI test: submitting “محمد نور لاعب الاتحاد المعتزل” showed exactly the identity-only card sourced to Saudipedia, retired label, no current-season controls, and a completed streamed biography (~15 seconds in that sample). It exposed inappropriate active-player follow-up suggestions, now replaced by career/trophies/matches questions for qualified retired profiles and retired status tags. Automatic image search is also suppressed when a player card already owns media verification. These final UI changes require a fresh preview check.

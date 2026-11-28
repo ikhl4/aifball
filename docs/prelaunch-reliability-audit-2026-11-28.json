@@ -1,0 +1,352 @@
+{
+  "checkedAt": "2026-11-28T20:55:15.681Z",
+  "base": "https://aifball-3j1099iir-ai-fball.vercel.app",
+  "season": "2026-2027",
+  "limits": [
+    "Structural and source-identity checks only; biography facts require independent review.",
+    "No paid chat POST requests, real Safari test, or signed-in background-job test."
+  ],
+  "total": 23,
+  "qualityFailures": 0,
+  "coverage": {
+    "scoped_statistics": 16,
+    "unavailable": 4,
+    "identity_only": 3
+  },
+  "results": [
+    {
+      "name": "Lucas Bergvall",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "356379",
+        "league": "eng.1"
+      },
+      "canonicalName": "Lucas Bergvall",
+      "club": "Tottenham Hotspur",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": true,
+      "ms": 6295,
+      "issues": []
+    },
+    {
+      "name": "لوكاس بيرغفال",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "356379",
+        "league": "eng.1"
+      },
+      "canonicalName": "Lucas Bergvall",
+      "club": "Tottenham Hotspur",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": true,
+      "ms": 6310,
+      "issues": []
+    },
+    {
+      "name": "Scott McTominay",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "255850",
+        "league": "ita.1"
+      },
+      "canonicalName": "Scott McTominay",
+      "club": "Napoli",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 312,
+      "issues": []
+    },
+    {
+      "name": "سكوت ماكتوميناي",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "255850",
+        "league": "ita.1"
+      },
+      "canonicalName": "Scott McTominay",
+      "club": "Napoli",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 314,
+      "issues": []
+    },
+    {
+      "name": "هاري كين",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "142200",
+        "league": "ger.1"
+      },
+      "canonicalName": "Harry Kane",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 817,
+      "issues": []
+    },
+    {
+      "name": "Harry Kane",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "142200",
+        "league": "ger.1"
+      },
+      "canonicalName": "Harry Kane",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 843,
+      "issues": []
+    },
+    {
+      "name": "آدم وارتون",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "333419",
+        "league": "eng.1"
+      },
+      "canonicalName": "Adam Wharton",
+      "club": "Crystal Palace",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 293,
+      "issues": []
+    },
+    {
+      "name": "Adam Wharton",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "333419",
+        "league": "eng.1"
+      },
+      "canonicalName": "Adam Wharton",
+      "club": "Crystal Palace",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 340,
+      "issues": []
+    },
+    {
+      "name": "Lennart Karl",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "402841",
+        "league": "ger.1"
+      },
+      "canonicalName": "Lennart Karl",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 460,
+      "issues": []
+    },
+    {
+      "name": "لينارت كارل",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "402841",
+        "league": "ger.1"
+      },
+      "canonicalName": "Lennart Karl",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 535,
+      "issues": []
+    },
+    {
+      "name": "Lucien Agoume",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "282289",
+        "league": "esp.1"
+      },
+      "canonicalName": "Lucien Agoumé",
+      "club": "Sevilla",
+      "coverage": "scoped_statistics",
+      "rows": 1,
+      "photo": false,
+      "ms": 214,
+      "issues": []
+    },
+    {
+      "name": "لوسيان أغومي",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "282289",
+        "league": "esp.1"
+      },
+      "canonicalName": "Lucien Agoumé",
+      "club": "Sevilla",
+      "coverage": "scoped_statistics",
+      "rows": 1,
+      "photo": false,
+      "ms": 228,
+      "issues": []
+    },
+    {
+      "name": "نيكو باز",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "337970",
+        "league": "ita.1"
+      },
+      "canonicalName": "Nico Paz",
+      "club": "Como",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 247,
+      "issues": []
+    },
+    {
+      "name": "Nico Paz",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "337970",
+        "league": "ita.1"
+      },
+      "canonicalName": "Nico Paz",
+      "club": "Como",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 249,
+      "issues": []
+    },
+    {
+      "name": "Julian Alvarez",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "277206",
+        "league": "esp.1"
+      },
+      "canonicalName": "Julián Álvarez",
+      "club": "Atlético de Madrid",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 259,
+      "issues": []
+    },
+    {
+      "name": "جوليان ألفاريز",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "277206",
+        "league": "esp.1"
+      },
+      "canonicalName": "Julián Álvarez",
+      "club": "Atlético de Madrid",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 278,
+      "issues": []
+    },
+    {
+      "name": "Mohammed Noor",
+      "status": "not_found",
+      "coverage": "unavailable",
+      "rows": 0,
+      "photo": false,
+      "ms": 203,
+      "issues": []
+    },
+    {
+      "name": "محمد نور",
+      "status": "ambiguous",
+      "coverage": "unavailable",
+      "rows": 0,
+      "photo": false,
+      "ms": 230,
+      "issues": []
+    },
+    {
+      "name": "خافي غيرا",
+      "status": "ambiguous",
+      "coverage": "unavailable",
+      "rows": 0,
+      "photo": false,
+      "ms": 198,
+      "issues": []
+    },
+    {
+      "name": "Javi Guerra",
+      "status": "ambiguous",
+      "coverage": "unavailable",
+      "rows": 0,
+      "photo": false,
+      "ms": 176,
+      "issues": []
+    },
+    {
+      "name": "محمد نور لاعب الاتحاد المعتزل",
+      "status": "identified",
+      "identity": {
+        "provider": "official",
+        "id": "https://saudipedia.com/en/mohammed-noor"
+      },
+      "canonicalName": "Mohammed Noor",
+      "coverage": "identity_only",
+      "rows": 0,
+      "photo": false,
+      "ms": 191,
+      "issues": []
+    },
+    {
+      "name": "Mohammed Noor Al-Hawsawi",
+      "status": "identified",
+      "identity": {
+        "provider": "official",
+        "id": "https://saudipedia.com/en/mohammed-noor"
+      },
+      "canonicalName": "Mohammed Noor",
+      "coverage": "identity_only",
+      "rows": 0,
+      "photo": false,
+      "ms": 156,
+      "issues": []
+    },
+    {
+      "name": "Javi Guerra (Valencia)",
+      "status": "identified",
+      "identity": {
+        "provider": "official",
+        "id": "https://www.valenciacf.com/javi-guerra"
+      },
+      "canonicalName": "Javi Guerra",
+      "coverage": "identity_only",
+      "rows": 0,
+      "photo": false,
+      "ms": 863,
+      "issues": []
+    }
+  ]
+}
