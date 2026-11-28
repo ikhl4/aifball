@@ -36,3 +36,21 @@ test('legacy server integration reads Dify credentials from server environment o
   load({ 'server-only': {}, '@/config': { API_URL: 'https://api.dify.ai/v1', APP_ID: 'test-app', APP_INFO: {} }, 'dify-client': { ChatClient: class { constructor(...value) { args = value; } } } }, { process: { env: { DIFY_API_KEY: ' server-test-value ' } } })('app/api/utils/common.ts');
   assert.deepEqual(args, ['server-test-value', 'https://api.dify.ai/v1']);
 });
+test('local environment configuration is not tracked in Git', () => {
+  const tracked = cp.execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  assert.deepEqual(tracked.filter(file => /(?:^|\/)\.env(?:\.local|\.(?:production|development|test)(?:\.local)?)?$/.test(file)), []);
+});
+test('application TypeScript imports declare their packages instead of relying on npm hoisting', () => {
+  const ts = require('typescript'), builtin = require('node:module').builtinModules;
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const declared = new Set([...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})]);
+  const files = cp.execFileSync('git', ['ls-files', '-z', 'app', 'lib', 'config', 'service', 'utils', 'hooks', 'i18n'], { encoding: 'utf8' }).split('\0').filter(file => /\.tsx?$/.test(file));
+  const missing = new Set();
+  for (const file of files) for (const item of ts.preProcessFile(fs.readFileSync(file, 'utf8'), true, true).importedFiles) {
+    const name = item.fileName;
+    if (name.startsWith('.') || name.startsWith('@/') || name.startsWith('node:') || builtin.includes(name)) continue;
+    const dependency = name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0];
+    if (!declared.has(dependency)) missing.add(dependency);
+  }
+  assert.deepEqual([...missing], []);
+});
