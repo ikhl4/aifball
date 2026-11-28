@@ -65,3 +65,9 @@ test('a qualified identity with missing or conflicting source data does not ask 
   assert.match(html, /بيانات متعارضة/);
   for (const marker of ['<img','<button','<select','<dd','example.org']) assert.ok(!html.includes(marker), marker);
  });
+
+test('identity-only source results hide model facts, photos and season controls',()=>{
+ const html=renderProfile('identified');
+ assert.match(html,/هوية لاعب موثقة دون إحصاءات/);assert.match(html,/لن نستخدم أرقام لاعب آخر/);
+ for(const marker of ['<img','<button','<select','example.org','نادي غير محسوم'])assert.ok(!html.includes(marker),marker);
+});

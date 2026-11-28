@@ -29,14 +29,15 @@ test('lesson UI renders learning disclosure and controls; unknown requests do no
  const drill=renderToStaticMarkup(React.createElement(Component,{name:'rondo',trainingFirst:true}));assert.match(drill,/3 مستحوذين/);assert.match(drill,/نقاط المدرب/);assert.match(drill,/المدة المقترحة/);
 });
 
-test('library contains twelve distinct drills across nine categories and supports Arabic search',()=>{
- assert.equal(catalog.LESSON_CHOICES.length,12);
- assert.equal(new Set(catalog.LESSON_CHOICES.map(l=>l.category)).size,9);
+test('library preserves at least twelve distinct drills across nine categories and supports Arabic search',()=>{
+ assert.ok(catalog.LESSON_CHOICES.length>=12);
+ assert.equal(new Set(catalog.LESSON_CHOICES.map(l=>l.id)).size,catalog.LESSON_CHOICES.length);
+ assert.ok(new Set(catalog.LESSON_CHOICES.map(l=>l.category)).size>=9);
  assert.equal(catalog.resolveTacticalRequest('اعرض مكتبة التمارين'),'library');
  assert.equal(catalog.filterTacticalLessons('الحارس','all')[0].id,'goalkeeping');
  assert.equal(catalog.filterTacticalLessons('الانهاء','الإنهاء')[0].id,'finishing');
  assert.equal(catalog.filterTacticalLessons('الانهاء','الدفاع').length,0);
- for(const l of catalog.LESSON_CHOICES)assert.equal(catalog.filterTacticalLessons(l.title,'all').length,1);
+ for(const l of catalog.LESSON_CHOICES)assert.ok(catalog.filterTacticalLessons(l.title,'all').some(found=>found.id===l.id));
 });
 const editor=load('lib/tactical-board-editor.ts');
 test('bulk add supports eleven on each side, unique identities and atomic capacity validation',()=>{

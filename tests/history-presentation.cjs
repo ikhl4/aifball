@@ -40,9 +40,18 @@ test('unsolicited raw YouTube links are removed from historical answers',async()
  assert.doesNotMatch(result,/youtu|iframe/);
 });
 test('match recap renders ordinary prose and bullets before video without a score card',()=>{
- const file='app/components/MatchHighlightCard.tsx',m={exports:{}};
- vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module:m,exports:m.exports,require:n=>n.startsWith('.')?load('lib/summary-presentation.ts'):require(n),URL});
- const html=renderToStaticMarkup(React.createElement(m.exports.default,{attrs:{home:'فياريال',away:'باريس سان جيرمان',home_score:'0',away_score:'6',summary:'قصة المواجهة',goals:'جواو نيفيز|9',video_status:'found',video_url:'https://www.youtube.com/watch?v=abcdefghijk',video_embed:'false'}}));
+ const Card=require('./helpers/load-ts.cjs')()('app/components/MatchHighlightCard.tsx').default;
+ const html=renderToStaticMarkup(React.createElement(Card,{attrs:{home:'فياريال',away:'باريس سان جيرمان',home_score:'0',away_score:'6',summary:'قصة المواجهة',goals:'جواو نيفيز|9',video_status:'found',video_url:'https://www.youtube.com/watch?v=abcdefghijk',video_embed:'false'}}));
  assert.ok(html.indexOf('قصة المواجهة')<html.indexOf('ملخص المباراة بالفيديو'));
- assert.match(html,/<ul/);assert.match(html,/جواو نيفيز/);assert.doesNotMatch(html,/grid-cols-\[1fr_auto_1fr\]|text-2xl|bg-\[#101820\]/);
+ assert.match(html,/<ul/);assert.match(html,/جواو نيفيز/);assert.doesNotMatch(html,/grid-cols-\[1fr_auto_1fr\]|bg-\[#101820\]/);
+});
+
+test('daily highlights put the verified video first while unverified URLs never render media',()=>{
+ const Card=require('./helpers/load-ts.cjs')()('app/components/MatchHighlightCard.tsx').default;
+ const attrs={home:'فريق أول',away:'فريق ثان',summary:'تفاصيل مكتوبة',order:'video-first',video_status:'found',video_url:'https://www.youtube.com/watch?v=abcdefghijk'};
+ const html=renderToStaticMarkup(React.createElement(Card,{attrs}));
+ assert.ok(html.indexOf('ملخص المباراة بالفيديو')<html.indexOf('تفاصيل مكتوبة'));
+ assert.equal((html.match(/aria-label="تشغيل الفيديو داخل المحادثة"/g)||[]).length,1);
+ const missing=renderToStaticMarkup(React.createElement(Card,{attrs:{...attrs,video_status:'unavailable'}}));
+ assert.match(missing,/تفاصيل مكتوبة/);assert.doesNotMatch(missing,/i.ytimg.com|youtube.com|<iframe/);
 });

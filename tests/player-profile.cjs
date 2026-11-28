@@ -219,3 +219,36 @@ test('a cup search may resolve the domestic league only with the same exact play
  const profile=await load('lib/player-profile-data.ts',{},fake).loadPlayerData('Lucas Bergvall');
  assert.equal(profile.status,'found');assert.equal(profile.identity.league,'eng.1');
 });
+
+test('official adapters require a user qualifier, the exact page heading and corroborating identity facts',()=>{
+ assert.equal(data.officialProfileRequest('خافي غيرا'),undefined);
+ assert.equal(data.officialProfileRequest('محمد نور'),undefined);
+ const javi=data.officialProfileRequest('Javi Guerra (Valencia)');
+ assert.ok(javi);const page='<h1>Javi Guerra</h1><p>Fecha de nacimiento 13/05/2003</p><p>Partidos 13 Asistencias 3</p>';
+ const p=data.officialIdentityFromPage(page,javi,'2026-2027');assert.equal(p.status,'identified');assert.equal(p.rows.length,0);assert.equal(p.photo,undefined);
+ assert.equal(data.officialIdentityFromPage(page.replace('2003','1982'),javi,'2026-2027'),undefined);
+ assert.equal(data.officialIdentityFromPage(page.replace('Javi Guerra','Another Player'),javi,'2026-2027'),undefined);
+ const noor=data.officialProfileRequest('محمد نور لاعب الاتحاد المعتزل');assert.ok(noor);
+ const retired=data.officialIdentityFromPage('<h1>Mohammed Noor</h1><p>He is a former Saudi football player.</p>',noor,'2026-2027');
+ assert.equal(retired.careerStatus,'retired');assert.equal(retired.rows.length,0);
+ assert.equal(data.officialIdentityFromPage('<h1>Mohammed Noor</h1><p>Unverified biography</p>',noor,'2026-2027'),undefined);
+ const identity=load('lib/player-identity.ts');
+ assert.equal(identity.retiredNoorLookup('نعم محمد نور لاعب الاتحاد المعتزل'),'Mohammed Noor Al-Hawsawi');
+ for(const name of ['محمد نور','محمد نور لاعب فالنسيا','ليس محمد نور السعودي'])assert.equal(identity.retiredNoorLookup(name),undefined);
+});
+test('source unavailable never turns an official identity anchor into a fabricated profile',async()=>{
+ const service=load('lib/player-profile-data.ts',{},async()=>({ok:false,status:403,headers:new Headers()}));
+ const r=await service.loadPlayerData('Javi Guerra (Valencia)','2026-2027');assert.equal(r.status,'unavailable');assert.equal(r.rows.length,0);assert.equal(r.identity,undefined);
+});
+
+test('an official identity can complete from bounded UTF-8 chunks without waiting on a hanging footer',async()=>{
+ let cancelled=false;
+ const body=new ReadableStream({start(c){const text='<h1>Mohammed Noor</h1><p>He is a former Saudi football player.</p>';const bytes=new TextEncoder().encode(text);c.enqueue(bytes.slice(0,18));c.enqueue(bytes.slice(18));},cancel(){cancelled=true;}});
+ const service=require('./helpers/load-ts.cjs')({}, {fetch:async()=>new Response(body,{headers:{'content-type':'text/html'}})})('lib/player-profile-data.ts');
+ const r=await service.loadPlayerData('Mohammed Noor Al-Hawsawi','2026-2027');assert.equal(r.status,'identified');assert.equal(r.careerStatus,'retired');assert.equal(cancelled,true);
+});
+
+test('official identity checks ignore identity-looking markup inside scripts',()=>{
+ const profile=data.officialProfileRequest('Javi Guerra (Valencia)');
+ assert.equal(data.officialIdentityFromPage('<script>const fake="<h1>Javi Guerra</h1>13/05/2003";</script><h1>Sign in</h1>',profile,'2026-2027'),undefined);
+});
