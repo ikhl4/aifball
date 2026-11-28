@@ -565,10 +565,10 @@ export async function POST(req: Request) {
       },
     });
 
-  } catch (err: any) {
-    console.error('Server Error:', err);
+  } catch {
+    console.error('[AiFBall chat failure]', { code: 'chat_request_failed' });
     return NextResponse.json(
-      { error: 'خطأ في السيرفر', message: err?.message || 'Unknown error' },
+      { error: 'تعذر إكمال الطلب. حاول مرة أخرى بعد قليل.' },
       { status: 500 }
     );
   }

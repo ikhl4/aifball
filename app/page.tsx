@@ -2,6 +2,7 @@
 'use client';
 
 import { pollChatJob } from '../lib/chat-jobs-client';
+import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
 import { playerLookupSeed } from '../lib/chat-intent';
@@ -867,7 +868,7 @@ function renderFormattedText(
   }
 
   if (!isStreaming && imageUrls.size === 0 && shouldFetchAutomaticImage(userQuery || '', text)) {
-    elements.push(<AutoChatImage key="auto-player-image" query={userQuery} isDark={isDark} />);
+    elements.push(<AutoChatImage key="auto-player-image" query={userQuery || ''} isDark={isDark} />);
   }
 
   if (youtubeIds.size) {
@@ -973,10 +974,13 @@ export default function FootPlayChat() {
   const activeRequest = useRef<AbortController | null>(null);
   const activeRequestSession = useRef<string | null>(null);
   // A server job survives iOS suspension; its identifier survives a full reload.
-  const durableJobRef = useRef<{ jobId: string; sessionId: string } | null>(null);
+  const durableJobRef = useRef<PendingChatJob | null>(null);
+  const jobOwnerRef = useRef(user?.id);
+  jobOwnerRef.current = user?.id;
   const DURABLE_JOB_KEY = 'aifball-active-durable-job';
-  const pollDurableJob = useCallback(async (jobId: string, sessionId: string, signal: AbortSignal) => {
+  const pollDurableJob = useCallback(async (jobId: string, sessionId: string, ownerId: string, signal: AbortSignal) => {
     const result = await pollChatJob(jobId, { signal, onUpdate(job) {
+      if (jobOwnerRef.current !== ownerId) return;
       const stored = sessionsRef.current.find(item => item.id === sessionId);
       if (!stored) return;
       const msgs = [...stored.messages];
@@ -993,12 +997,16 @@ export default function FootPlayChat() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionsRef.current)); } catch {}
       if (activeRequestSession.current === sessionId) { setMessages(msgs); setConversationId(entry.conversationId); }
     } });
+    if (jobOwnerRef.current !== ownerId) return;
     if (result === 'aborted') {
       if (activeRequestSession.current === sessionId) { activeRequestSession.current = null; setLoading(false); }
       return;
     }
     if (result === 'completed' || result === 'failed' || result === 'missing') {
-      try { localStorage.removeItem(DURABLE_JOB_KEY); } catch {}
+      try {
+        const current = pendingChatJob(JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'), ownerId);
+        if (current?.jobId === jobId) localStorage.removeItem(DURABLE_JOB_KEY);
+      } catch {}
       durableJobRef.current = null;
     }
     if (activeRequestSession.current === sessionId) {
@@ -1017,11 +1025,18 @@ export default function FootPlayChat() {
 
   useEffect(() => {
     if (!authLoaded) return;
+    if (durableJobRef.current && durableJobRef.current.ownerId !== user?.id) {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+      activeRequestSession.current = null;
+      durableJobRef.current = null;
+      setLoading(false);
+    }
     let resumed: AbortController | null = null;
     const resume = () => {
       if (document.hidden || (activeRequest.current && !activeRequest.current.signal.aborted)) return;
-      let saved: { jobId: string; sessionId: string } | null = null;
-      try { saved = JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'); } catch {}
+      let saved: PendingChatJob | null = null;
+      try { saved = pendingChatJob(JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'), user?.id); } catch {}
       if (!saved?.jobId || !saved?.sessionId) return;
       if (!user?.id) { setChatNotice('سجّل الدخول لاستكمال البحث المحفوظ.'); return; }
       durableJobRef.current = saved;
@@ -1043,7 +1058,7 @@ export default function FootPlayChat() {
         setLoading(true);
       }
       // Resume GET polling of the existing job; never resubmit the question.
-      void pollDurableJob(saved.jobId, saved.sessionId, controller.signal).finally(() => {
+      void pollDurableJob(saved.jobId, saved.sessionId, saved.ownerId, controller.signal).finally(() => {
         if (activeRequest.current === controller) activeRequest.current = null;
       });
     };
@@ -1440,11 +1455,11 @@ export default function FootPlayChat() {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (durable.kind === 'started') {
-          const pending = { jobId: durable.id, sessionId: id };
+          const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
           durableJobRef.current = pending;
           try { localStorage.setItem(DURABLE_JOB_KEY, JSON.stringify(pending)); } catch { setChatNotice('تعذر حفظ البحث على هذا الجهاز؛ أبقِ الصفحة مفتوحة حتى يكتمل.'); }
           durableHandled = true;
-          await pollDurableJob(durable.id, id, controller.signal);
+          await pollDurableJob(durable.id, id, user.id, controller.signal);
           return;
         }
         if (durable.kind === 'blocked') {

@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-11-29",
+  "framework": "Next.js 15.5.29",
+  "tests": {
+    "passed": 187,
+    "failed": 0
+  },
+  "typescriptDiagnostics": 0,
+  "productionBuild": "passed with nonworking public Clerk build placeholder",
+  "productionDependenciesAudit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "browserAssetsScanned": 67,
+  "assetsMatchingDifyCredentialPattern": 0,
+  "notVerified": [
+    "real signed-in background job completion",
+    "real iPhone background recovery",
+    "provider key rotation",
+    "all biographies and data sources",
+    "production deployment of this change"
+  ]
+}

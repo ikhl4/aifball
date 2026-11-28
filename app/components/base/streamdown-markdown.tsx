@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css'
 import rehypeRaw from 'rehype-raw' // 🌟 إضافة ضرورية لقراءة وسومنا
 
 // 🌟 استيراد المكونات الخاصة بك (تأكد من تعديل مسارات الاستيراد حسب مجلداتك الفعلية)
-import MatchSummary from '../MatchSummary' 
+import MatchHighlightCard from '../MatchHighlightCard'
 // import MatchReport from '../MatchReport'
 // import Standings from '../Standings'
 // import ShotMap from '../ShotMap'
@@ -34,7 +34,7 @@ export function StreamdownMarkdown({ content, className = '' }: StreamdownMarkdo
 
   // 🌟 خريطة ربط وسوم Dify بمكونات React
   const components: any = {
-    'aifball-summary': ({ node, ...props }: any) => <MatchSummary match={props.match} />,
+    'aifball-summary': ({ node, ...props }: any) => <MatchHighlightCard attrs={Object.fromEntries(Object.entries(node?.properties || props).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))} />,
     // 'aifball-match-report': ({ node, ...props }: any) => <MatchReport match={props.match} match_url={props.match_url} />,
     // 'aifball-standings': ({ node, ...props }: any) => <Standings league={props.league} season={props.season} />,
     // 'aifball-shotmap': ({ node, ...props }: any) => <ShotMap match={props.match} match_url={props.match_url} />,

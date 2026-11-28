@@ -4,7 +4,7 @@ import {
   useState,
 } from 'react'
 import { useParams } from 'next/navigation'
-import produce from 'immer'
+import { produce } from 'immer'
 import { v4 as uuid4 } from 'uuid'
 import { useTranslation } from 'react-i18next'
 import { noop } from 'lodash-es'
@@ -27,8 +27,8 @@ import { useToastContext } from '@/app/components/base/toast'
 import { TransferMethod } from '@/types/app'
 import { formatFileSize } from '@/utils/format'
 
-const uploadRemoteFileInfo = () => {
-  console.log('TODO')
+const uploadRemoteFileInfo = async (_url: string, _hasToken: boolean): Promise<{ mime_type: string; size: number; name: string; id: string; url: string }> => {
+  throw new Error('Remote file upload is not supported. Upload a local file instead.')
 }
 
 export const useFileSizeLimit = (fileUploadConfig?: FileUploadConfigResponse) => {

@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
   }, { headers: { 'Cache-Control': 'no-store' } });
   try {
     const url = new URL('https://api.x.com/2/tweets/search/recent');
-    url.searchParams.set('query', xNewsSearchQuery(category));
+    url.searchParams.set('query', xNewsSearchQuery(category === 'world' ? undefined : category));
     url.searchParams.set('max_results', '30');
     url.searchParams.set('tweet.fields', 'created_at,author_id,attachments');
     url.searchParams.set('expansions', 'author_id,attachments.media_keys');
@@ -100,7 +100,7 @@ export async function GET(req: NextRequest) {
     const posts = (payload.data || []).flatMap(post => {
       const user = users.get(post.author_id || '');
       if (!user || !allowed.has(user.username.toLowerCase()) || !post.created_at || !Number.isFinite(Date.parse(post.created_at)) || Date.parse(post.created_at) < cutoff || Date.parse(post.created_at) > Date.now() + 5 * 60 * 1000) return [];
-      const images = (post.attachments?.media_keys || []).map(key => media.get(key)).filter((item): item is XMedia => Boolean(item) && (item.type === 'photo' || item.type === 'video')).map(item => item.url || item.preview_image_url).filter((value): value is string => Boolean(value) && /^https:\/\//i.test(value));
+      const images = (post.attachments?.media_keys || []).map(key => media.get(key)).filter((item): item is XMedia => item !== undefined && (item.type === 'photo' || item.type === 'video')).map(item => item.url || item.preview_image_url).filter((value): value is string => typeof value === 'string' && /^https:\/\//i.test(value));
       return [{ id: post.id, text: post.text, author: user.username, authorName: user.name || user.username, publishedAt: post.created_at, url: 'https://x.com/' + user.username + '/status/' + post.id, images, classification: 'unverified_report' as const }];
     }).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     return NextResponse.json({ status: 'ok', provider: 'x', source: 'X', windowHours: 72, posts, accounts: sources.map(source => source.handle), note: 'Account posts are not necessarily official confirmations.' }, { headers: { 'Cache-Control': 'private, max-age=0, s-maxage=120' } });
