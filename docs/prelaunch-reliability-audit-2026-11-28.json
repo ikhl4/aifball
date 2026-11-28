@@ -1,6 +1,6 @@
 {
-  "checkedAt": "2026-11-28T20:55:15.681Z",
-  "base": "https://aifball-3j1099iir-ai-fball.vercel.app",
+  "checkedAt": "2026-11-28T20:58:20.645Z",
+  "base": "https://aifball-cfo7wrxh7-ai-fball.vercel.app",
   "season": "2026-2027",
   "limits": [
     "Structural and source-identity checks only; biography facts require independent review.",
@@ -27,7 +27,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": true,
-      "ms": 6295,
+      "ms": 7414,
       "issues": []
     },
     {
@@ -43,7 +43,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": true,
-      "ms": 6310,
+      "ms": 7506,
       "issues": []
     },
     {
@@ -59,7 +59,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": false,
-      "ms": 312,
+      "ms": 294,
       "issues": []
     },
     {
@@ -75,23 +75,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": false,
-      "ms": 314,
-      "issues": []
-    },
-    {
-      "name": "هاري كين",
-      "status": "found",
-      "identity": {
-        "provider": "ESPN",
-        "id": "142200",
-        "league": "ger.1"
-      },
-      "canonicalName": "Harry Kane",
-      "club": "Bayern München",
-      "coverage": "scoped_statistics",
-      "rows": 3,
-      "photo": false,
-      "ms": 817,
+      "ms": 380,
       "issues": []
     },
     {
@@ -107,7 +91,23 @@
       "coverage": "scoped_statistics",
       "rows": 3,
       "photo": false,
-      "ms": 843,
+      "ms": 249,
+      "issues": []
+    },
+    {
+      "name": "هاري كين",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "142200",
+        "league": "ger.1"
+      },
+      "canonicalName": "Harry Kane",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 299,
       "issues": []
     },
     {
@@ -123,7 +123,7 @@
       "coverage": "scoped_statistics",
       "rows": 3,
       "photo": false,
-      "ms": 293,
+      "ms": 287,
       "issues": []
     },
     {
@@ -139,23 +139,7 @@
       "coverage": "scoped_statistics",
       "rows": 3,
       "photo": false,
-      "ms": 340,
-      "issues": []
-    },
-    {
-      "name": "Lennart Karl",
-      "status": "found",
-      "identity": {
-        "provider": "ESPN",
-        "id": "402841",
-        "league": "ger.1"
-      },
-      "canonicalName": "Lennart Karl",
-      "club": "Bayern München",
-      "coverage": "scoped_statistics",
-      "rows": 3,
-      "photo": false,
-      "ms": 460,
+      "ms": 295,
       "issues": []
     },
     {
@@ -171,7 +155,23 @@
       "coverage": "scoped_statistics",
       "rows": 3,
       "photo": false,
-      "ms": 535,
+      "ms": 345,
+      "issues": []
+    },
+    {
+      "name": "Lennart Karl",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "402841",
+        "league": "ger.1"
+      },
+      "canonicalName": "Lennart Karl",
+      "club": "Bayern München",
+      "coverage": "scoped_statistics",
+      "rows": 3,
+      "photo": false,
+      "ms": 316,
       "issues": []
     },
     {
@@ -187,7 +187,7 @@
       "coverage": "scoped_statistics",
       "rows": 1,
       "photo": false,
-      "ms": 214,
+      "ms": 210,
       "issues": []
     },
     {
@@ -203,23 +203,7 @@
       "coverage": "scoped_statistics",
       "rows": 1,
       "photo": false,
-      "ms": 228,
-      "issues": []
-    },
-    {
-      "name": "نيكو باز",
-      "status": "found",
-      "identity": {
-        "provider": "ESPN",
-        "id": "337970",
-        "league": "ita.1"
-      },
-      "canonicalName": "Nico Paz",
-      "club": "Como",
-      "coverage": "scoped_statistics",
-      "rows": 2,
-      "photo": false,
-      "ms": 247,
+      "ms": 279,
       "issues": []
     },
     {
@@ -235,7 +219,23 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": false,
-      "ms": 249,
+      "ms": 245,
+      "issues": []
+    },
+    {
+      "name": "نيكو باز",
+      "status": "found",
+      "identity": {
+        "provider": "ESPN",
+        "id": "337970",
+        "league": "ita.1"
+      },
+      "canonicalName": "Nico Paz",
+      "club": "Como",
+      "coverage": "scoped_statistics",
+      "rows": 2,
+      "photo": false,
+      "ms": 295,
       "issues": []
     },
     {
@@ -251,7 +251,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": false,
-      "ms": 259,
+      "ms": 280,
       "issues": []
     },
     {
@@ -267,16 +267,7 @@
       "coverage": "scoped_statistics",
       "rows": 2,
       "photo": false,
-      "ms": 278,
-      "issues": []
-    },
-    {
-      "name": "Mohammed Noor",
-      "status": "not_found",
-      "coverage": "unavailable",
-      "rows": 0,
-      "photo": false,
-      "ms": 203,
+      "ms": 295,
       "issues": []
     },
     {
@@ -285,7 +276,16 @@
       "coverage": "unavailable",
       "rows": 0,
       "photo": false,
-      "ms": 230,
+      "ms": 184,
+      "issues": []
+    },
+    {
+      "name": "Mohammed Noor",
+      "status": "not_found",
+      "coverage": "unavailable",
+      "rows": 0,
+      "photo": false,
+      "ms": 225,
       "issues": []
     },
     {
@@ -294,7 +294,7 @@
       "coverage": "unavailable",
       "rows": 0,
       "photo": false,
-      "ms": 198,
+      "ms": 183,
       "issues": []
     },
     {
@@ -303,35 +303,7 @@
       "coverage": "unavailable",
       "rows": 0,
       "photo": false,
-      "ms": 176,
-      "issues": []
-    },
-    {
-      "name": "محمد نور لاعب الاتحاد المعتزل",
-      "status": "identified",
-      "identity": {
-        "provider": "official",
-        "id": "https://saudipedia.com/en/mohammed-noor"
-      },
-      "canonicalName": "Mohammed Noor",
-      "coverage": "identity_only",
-      "rows": 0,
-      "photo": false,
-      "ms": 191,
-      "issues": []
-    },
-    {
-      "name": "Mohammed Noor Al-Hawsawi",
-      "status": "identified",
-      "identity": {
-        "provider": "official",
-        "id": "https://saudipedia.com/en/mohammed-noor"
-      },
-      "canonicalName": "Mohammed Noor",
-      "coverage": "identity_only",
-      "rows": 0,
-      "photo": false,
-      "ms": 156,
+      "ms": 190,
       "issues": []
     },
     {
@@ -345,7 +317,35 @@
       "coverage": "identity_only",
       "rows": 0,
       "photo": false,
-      "ms": 863,
+      "ms": 244,
+      "issues": []
+    },
+    {
+      "name": "محمد نور لاعب الاتحاد المعتزل",
+      "status": "identified",
+      "identity": {
+        "provider": "official",
+        "id": "https://saudipedia.com/en/mohammed-noor"
+      },
+      "canonicalName": "Mohammed Noor",
+      "coverage": "identity_only",
+      "rows": 0,
+      "photo": false,
+      "ms": 187,
+      "issues": []
+    },
+    {
+      "name": "Mohammed Noor Al-Hawsawi",
+      "status": "identified",
+      "identity": {
+        "provider": "official",
+        "id": "https://saudipedia.com/en/mohammed-noor"
+      },
+      "canonicalName": "Mohammed Noor",
+      "coverage": "identity_only",
+      "rows": 0,
+      "photo": false,
+      "ms": 189,
       "issues": []
     }
   ]
