@@ -4,7 +4,8 @@ import { chatJobsAccess, jobIdPattern } from '../../../../../lib/chat-jobs-serve
 import { parseChatJob } from '../../../../../lib/chat-jobs-client';
 export const dynamic = 'force-dynamic';
 const reply = (body: unknown, status: number) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
+  const params = await context.params;
   const access = await chatJobsAccess(auth, process.env);
   if (!access.ok) return reply({ error: access.error }, access.status);
   if (!jobIdPattern.test(params.id)) return reply({ error: 'invalid_job_id' }, 400);

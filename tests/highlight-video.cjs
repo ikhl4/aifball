@@ -60,9 +60,12 @@ test('YouTube blocked metadata without a video ID is reported separately', () =>
   const page = watch().replace('"videoId":"abcdefghijk"', '"videoId":""');
   assert.throws(() => h.videoMetadata(page, id, match), /VIDEO_ID_MISSING/);
 });
-test('official publisher name still works when YouTube exposes a /channel/ URL', () => {
-  const page = watch({ channel: 'beinsports' }).replace('https://www.youtube.com/@beinsports', 'https://www.youtube.com/channel/' + channelId);
-  assert.equal(h.videoMetadata(page, id, match).id, id);
+test('channel URLs require a verified publisher ID; a copied display name is insufficient', () => {
+  const officialId='UCJUCcJUeh0Cz2xyKwkw5Q1w';
+  const official=watch({channel:'beinsports',publisherId:officialId}).replace('https://www.youtube.com/@beinsports','https://www.youtube.com/channel/'+officialId);
+  assert.equal(h.videoMetadata(official,id,match).id,id);
+  const copied=watch({channel:'beinsports'}).replace('https://www.youtube.com/@beinsports','https://www.youtube.com/channel/'+channelId);
+  assert.throws(()=>h.videoMetadata(copied,id,match),/VIDEO_PUBLISHER_UNVERIFIED/);
 });
 test('channel page can use a verified channel ID without a vanity URL', () => {
   const page = channelPage().replace('https://www.youtube.com/@beinsports', '');
@@ -188,7 +191,10 @@ test('DuckDuckGo result is not accepted without independently verified publisher
   };
   const result = await h.findHighlightVideo(match, '', undefined, fetcher);
   assert.equal(result.status, 'unavailable');
-  assert.ok(requests[0].includes('duckduckgo.com/html/'));
+  assert.ok(requests.some(url=>url.includes('duckduckgo.com/html/')));
+  const discovery=requests.findIndex(url=>url.includes('duckduckgo.com/html/'));
+  const youtubeSearch=requests.findIndex(url=>url.includes('youtube.com/results?'));
+  assert.ok(youtubeSearch<0 || discovery<youtubeSearch);
 });
 test('DuckDuckGo results parse across HTML and Lite layouts without enclosing result divs', () => {
   const direct = 'https://www.youtube.com/watch?v=' + id;

@@ -1,3 +1,5 @@
+import type { Components } from 'react-markdown'
+import type { ComponentType } from 'react'
 import ReactMarkdown from 'react-markdown'
 import 'katex/dist/katex.min.css'
 import RemarkMath from 'remark-math'
@@ -11,7 +13,7 @@ import { atelierHeathLight } from 'react-syntax-highlighter/dist/esm/styles/hljs
 // 🌟 استيراد المكونات الخاصة بك (تأكد من صحة المسارات)
 import ChatImageCard from '../ChatImageCard'
 import ChatVideoCard from '../ChatVideoCard'
-import MatchSummary from '../MatchSummary' 
+import MatchHighlightCard from '../MatchHighlightCard'
 // import MatchReport from '../MatchReport'
 // import Standings from '../Standings'
 // import ShotMap from '../ShotMap'
@@ -29,7 +31,7 @@ export function Markdown(props: { content: string }) {
         ]}
         components={{
           // 🌟 إضافة الوسوم المخصصة هنا
-          'aifball-summary': ({ node, ...props }: any) => <MatchSummary match={props.match} />,
+          'aifball-summary': ({ node, ...props }: any) => <MatchHighlightCard attrs={Object.fromEntries(Object.entries(node?.properties || props).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))} />,
           // 'aifball-match-report': ({ node, ...props }: any) => <MatchReport match={props.match} match_url={props.match_url} />,
           // 'aifball-standings': ({ node, ...props }: any) => <Standings league={props.league} season={props.season} />,
           
@@ -106,8 +108,7 @@ export function Markdown(props: { content: string }) {
               </a>
             )
           }
-        }}
-        linkTarget={'_blank'}
+        } as Components & Record<'aifball-summary', ComponentType<any>>}
       >
         {props.content}
       </ReactMarkdown>

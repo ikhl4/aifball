@@ -63,8 +63,8 @@ const Select: FC<ISelectProps> = ({
       disabled={disabled}
       value={selectedItem}
       className={className}
-      onChange={(value: Item) => {
-        if (!disabled) {
+      onChange={(value: Item | null) => {
+        if (!disabled && value) {
           setSelectedItem(value)
           setOpen(false)
           onSelect(value)
@@ -150,9 +150,9 @@ const SimpleSelect: FC<ISelectProps> = ({
 
   return (
     <Listbox
-      value={selectedItem}
-      onChange={(value: Item) => {
-        if (!disabled) {
+      value={selectedItem ?? undefined}
+      onChange={(value: Item | null) => {
+        if (!disabled && value) {
           setSelectedItem(value)
           onSelect(value)
         }

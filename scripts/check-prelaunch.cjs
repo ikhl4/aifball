@@ -13,7 +13,7 @@ const pairs = [
  ['لينارت كارل', 'Lennart Karl'], ['لوسيان أغومي', 'Lucien Agoume'],
  ['نيكو باز', 'Nico Paz'], ['جوليان ألفاريز', 'Julian Alvarez'],
  ['محمد نور', 'Mohammed Noor'], ['خافي غيرا', 'Javi Guerra'],
- ['Javi Guerra (Valencia)'],
+ ['Javi Guerra (Valencia)'], ['محمد نور لاعب الاتحاد المعتزل','Mohammed Noor Al-Hawsawi'],
 ];
 const names = [...new Set(pairs.flat())], results = [];
 async function check(name) {
@@ -23,10 +23,14 @@ async function check(name) {
   const response = await fetch(url, {signal: AbortSignal.timeout(25000)});
   if (!response.ok) throw Error('HTTP ' + response.status);
   const data = await response.json(), rows = data.rows;
-  if (!['found','not_found','ambiguous','unavailable','conflict'].includes(data.status)) issues.push('invalid_status');
+  if (!['found','not_found','ambiguous','unavailable','conflict','identified'].includes(data.status)) issues.push('invalid_status');
   if (data.season !== season) issues.push('wrong_season');
   if (!Array.isArray(rows)) issues.push('invalid_rows');
   if (data.status !== 'found' && (rows?.length || data.photo)) issues.push('unverified_data_leaked');
+  if (data.status === 'identified') {
+   const sources=['https://www.valenciacf.com/javi-guerra','https://saudipedia.com/en/mohammed-noor'];
+   if(data.identity?.provider!=='official' || data.identity.id!==data.source || !sources.includes(data.source) || !data.canonicalName || !data.sourceName) issues.push('invalid_official_identity');
+  }
   if (data.status === 'found') {
    const id = data.identity;
    if (id?.provider !== 'ESPN' || !/^\d+$/.test(id?.id || '') || !id?.league) issues.push('missing_stable_identity');
@@ -44,7 +48,7 @@ async function check(name) {
    if (data.photo && (!data.photo.artist || !data.photo.license || !data.photo.source || !data.photo.url)) issues.push('incomplete_photo_attribution');
   }
   results.push({name, status:data.status, identity:data.identity, canonicalName:data.canonicalName, club:data.club,
-   coverage:data.status === 'found' ? (rows?.length ? 'scoped_statistics' : 'identity_only') : 'unavailable',
+   coverage:data.status === 'found' ? (rows?.length ? 'scoped_statistics' : 'identity_only') : data.status==='identified' ? 'identity_only' : 'unavailable',
    rows:rows?.length || 0, photo:Boolean(data.photo), ms:Date.now()-started, issues});
  } catch(error) { results.push({name,status:'request_failed',ms:Date.now()-started,issues:[error.message]}); }
 }

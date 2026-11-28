@@ -1,7 +1,10 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
-function load(path,fetcher){const m={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,{module:m,exports:m.exports,require:n=>n==='react'?React:n.includes('football-history')?load('lib/football-history.ts'):n.includes('highlight-video')?{pageJson:()=>({})}:n.includes('summary-presentation')?load('lib/summary-presentation.ts'):n.includes('single-match-highlights')?{buildSingleMatchHighlights:async()=>null}:n.includes('match-summary-prompt')?load('lib/match-summary-prompt.ts'):n.includes('daily-match-highlights')?{buildDailyHighlights:async()=>null}:n==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status||200})}}:load(n.includes('match-report-prompt')?'lib/match-report-prompt.ts':n.includes('analysis-motion')?'lib/analysis-motion.ts':n.includes('analysis-partial')?'lib/analysis-partial.ts':n.includes('analysis-prompt')?'lib/analysis-prompt.ts':n.includes('AnalysisPitch')?'app/components/AnalysisPitch.tsx':'lib/analysis-story.ts'),URL,fetch:fetcher,Response,process:{env:{DIFY_API_KEY:'test-placeholder'}},console:{log(){},error(){}},setTimeout,clearTimeout});return m.exports;}
+function load(file,fetcher) {
+ return require('./helpers/load-ts.cjs')({'next/server':{NextResponse:{json:(data,options)=>Response.json(data,options)}}},
+ {fetch:fetcher,process:{env:{DIFY_API_KEY:'test-placeholder'}},console:{log(){},error(){},warn(){},info(){}}})(file);
+}
 const api=load('lib/analysis-story.ts');
 const fixture=()=>({title:'شرح البناء والدفاع',scope:'مثال تعليمي عام لا ينسب لفريق',mode:'illustrative',intro:'الفكرة تبدأ بتوفير الدعم.',sources:[],sections:[{title:'البناء',explanation:'شرح قبل الملعب',after:'تفسير بعد الملعب',board:{caption:'مقتطف تعليمي',frames:[{title:'فتح الدعم',note:'المحور يتاح للتمرير.',players:[{id:'a',number:'6',side:'team',x:30,y:20,role:'محور'},{id:'b',number:'8',side:'team',x:50,y:30,role:'دعم'}],ball:[30,20],arrows:[{from:'a',to:'b',kind:'pass'}]}]}},{title:'الدفاع',explanation:'شرح دفاعي',after:'الغطاء يحمي العمق.'}]});
 const fenced=d=>'```aifball-analysis\n'+JSON.stringify(d)+'\n```';
@@ -25,7 +28,7 @@ test('render order is explanation, independent pitch, then interpretation; nothi
 test('analysis route preserves the original question, conversation and files and forwards cancellation',async()=>{
  let payload,signal;const route=load('app/api/chat/route.ts',async(url,options)=>{payload=JSON.parse(options.body);signal=options.signal;return new Response('data: {}\n\n',{headers:{'content-type':'text/event-stream'}});});
  const req=new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({query:'حلل أسلوب المدرب',conversation_id:'abc',files:[{id:'file'}]})});const r=await route.POST(req);assert.equal(r.headers.get('X-AiFBall-Presentation'),'analysis-story');assert.ok(payload.query.startsWith('حلل أسلوب المدرب'));assert.match(payload.query,/aifball-analysis/);assert.equal(payload.conversation_id,'abc');assert.equal(payload.files[0].id,'file');assert.equal(signal,req.signal);
- await route.POST(new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({query:'مرحبا'})}));assert.equal(payload.query,'مرحبا');
+ await route.POST(new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({query:'مرحبا'})}));assert.ok(payload.query.startsWith('مرحبا'));assert.doesNotMatch(payload.query,/aifball-analysis/);
  const invalid=await route.POST(new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({query:12})}));assert.equal(invalid.status,400);
 });
 

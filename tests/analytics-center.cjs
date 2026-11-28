@@ -51,7 +51,7 @@ test('completed-match aggregation never includes live or missing goals', () => {
   assert.equal(stats.teams.find(t => t.name==='الاتحاد').wins,1);
 });
 
-test('daily all limits leagues and keeps featured official and friendly matches on the Riyadh date', async () => {
+test('daily all scopes the Riyadh date, puts live matches first and orders the rest by kickoff', async () => {
   const mod = { exports: {} };
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : ['2026-11-15T21:15:00Z'])); }
@@ -92,7 +92,7 @@ test('daily all limits leagues and keeps featured official and friendly matches 
   const body = await response.json();
   assert.equal(response.status,200);
   assert.equal(body.period.days,1);
-  assert.deepEqual(body.matches.map(m=>[m.id,m.league]),[['10','fifa.friendly'],['12','ksa.1'],['13','uefa.nations'],['16','fifa.friendly']]);
+  assert.deepEqual(body.matches.map(m=>[m.id,m.league]),[['12','ksa.1'],['10','fifa.friendly'],['13','uefa.nations'],['16','fifa.friendly']]);
   assert.ok(requests.some(([league,interval])=>league==='fra.1'&&interval===riyadhDay));
   assert.ok(!requests.some(([league])=>['all','jpn.1','usa.1','fifa.world.u20','uefa.champions'].includes(league)));
   requests.length=0;

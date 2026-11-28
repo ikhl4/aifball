@@ -7,7 +7,7 @@ import { COMPETITIONS } from '../../lib/competitions';
 import SeasonText from './SeasonText';
 import { fetchPlayerProfile } from '../../lib/player-profile-client';
 import { playerProfileStatus } from '../../lib/player-profile-status';
-import { qualifiedPlayerLookup } from '../../lib/player-identity';
+import { qualifiedPlayerLookup, retiredNoorLookup } from '../../lib/player-identity';
 
 interface PlayerProfileProps {
   playerName: string;
@@ -35,7 +35,7 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   const inferredSeason = suppliedDetails?.current_season && /^\d{4}(?:-\d{4})?$/.test(suppliedDetails.current_season) ? suppliedDetails.current_season : undefined;
   const season = available.includes(selection) ? selection : (available[0] || inferredSeason);
   const qualifier = qualifiedPlayerLookup(requestQuery || '');
-  const lookupName = qualifier ? `${qualifier.name} (${qualifier.club})` : suppliedDetails?.lookup_origin || suppliedDetails?.lookup_name || playerName;
+  const lookupName = qualifier ? `${qualifier.name} (${qualifier.club})` : retiredNoorLookup(requestQuery || '') || suppliedDetails?.lookup_origin || suppliedDetails?.lookup_name || playerName;
   const [provider, setProvider] = useState<{ key: string; data?: PlayerData }>();
   const [lookupRetry, setLookupRetry] = useState(0);
   const lookupKey = lookupName + ':' + (season || '');
@@ -158,8 +158,25 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   });
   if (!playerName.trim()) return null;
 
+  // Never flash generated facts or season controls while a fresh identity lookup is pending.
+  if (provider?.key !== lookupKey) return (
+    <section dir="rtl" aria-label="التحقق من بيانات اللاعب" aria-busy="true" className="w-full min-w-0 space-y-2 rounded-2xl border border-emerald-700/20 p-3">
+      <h2 className="text-base font-extrabold break-words">{playerName}</h2>
+      <p role="status" className="text-sm opacity-80">{lookupStatus}</p>
+    </section>
+  );
+
   // A source ambiguity cannot be resolved by model-supplied facts or images.
   // Show the identity question before offering any season/statistics controls.
+  if (fetched?.status === 'identified') return (
+    <section dir="rtl" aria-label="هوية لاعب موثقة دون إحصاءات" className="w-full min-w-0 space-y-2 rounded-2xl border border-emerald-700/20 p-3">
+      <h2 className="text-base font-extrabold break-words">{playerName}</h2>
+      <p className="text-sm">الهوية موثقة من {fetched.sourceName || 'مصدر مستقل'}{fetched.careerStatus === 'retired' ? ' · لاعب معتزل' : ''}.</p>
+      <p role="status" className="text-sm opacity-80">{fetched.careerStatus === 'retired'
+        ? 'أرقام المسيرة الكاملة غير متاحة بنطاق موثق؛ لا نعرض له إحصاءات الموسم الحالي.'
+        : 'لم تتوفر أرقام موثقة للموسم والبطولة المطلوبين. لن نستخدم أرقام لاعب آخر أو نستبدل المفقود بصفر.'}</p>
+    </section>
+  );
   if (fetched?.status === 'conflict' || fetched?.status === 'ambiguous' || (qualifier && provider?.key === lookupKey && fetched?.status !== 'found')) return (
     <section dir="rtl" aria-label={qualifier || fetched?.status === 'conflict' ? "حالة بيانات اللاعب" : "توضيح هوية اللاعب"} className="w-full min-w-0 max-w-full space-y-2 rounded-2xl border border-emerald-700/20 p-3">
       <h2 className="text-base font-extrabold break-words">{playerName}</h2>
@@ -168,6 +185,14 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
           ? 'تم تحديد اللاعب والنادي، لكن تعذر الاتصال بمصدر بياناته مؤقتًا. حاول مجددًا لاحقًا.'
           : 'تم تحديد اللاعب والنادي، لكن المصدر لم يُرجع سجلًا مطابقًا يمكن التحقق منه. لن نعرض أرقام لاعب آخر.')
         : lookupStatus}</p>
+    </section>
+  );
+
+  if (fetched?.status !== 'found') return (
+    <section dir="rtl" aria-label="حالة بيانات اللاعب" className="w-full min-w-0 space-y-2 rounded-2xl border border-emerald-700/20 p-3">
+      <h2 className="text-base font-extrabold break-words">{playerName}</h2>
+      <p role="status" className="text-sm opacity-80">{lookupStatus}</p>
+      <button type="button" className="text-sm underline" onClick={() => setLookupRetry(value => value + 1)}>إعادة جلب بيانات اللاعب</button>
     </section>
   );
 

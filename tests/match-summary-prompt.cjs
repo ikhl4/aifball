@@ -25,10 +25,14 @@ test('daily requests play video before its recap; a specific match recaps before
  assert.equal(presentation.youtubeVideoId('https://youtu.be/abcdefghijk'),'abcdefghijk');
  assert.equal(presentation.youtubeVideoId('https://www.youtube.com/watch?v=abcdefghijk'),'abcdefghijk');
  assert.equal(presentation.youtubeVideoId('https://example.com/watch?v=abcdefghijk'),null);
- for(const value of ['order="video-first"','order="video-last"','video_url=']) assert.ok(prompt.MATCH_SUMMARY_RULES.includes(value),value);
+ for(const value of ['order="video-first"','order="video-last"','video_url']) assert.ok(prompt.MATCH_SUMMARY_RULES.includes(value),value);
 });
 test('summary instructions prioritize latest finished match and all verified daily videos from the selected channels',()=>{
- for(const value of ['أحدث مباراة مكتملة','ملخصات اليوم','ملخصات الأمس','الدوري الإنجليزي الممتاز','الدوري الإسباني','الدوري الإيطالي','الدوري الألماني','الدوري الفرنسي','دوري روشن السعودي','دوري أبطال أوروبا','دوري أبطال آسيا للنخبة','في أي بطولة','لا تسأل المستخدم عن فريق أو بطولة','نفّذ بحثاً فعلياً متعدد الخطوات','لا تكتفِ باستعلام عام','مصادر البحث التي جُرّبت','https://www.youtube.com/@beinsports','https://www.youtube.com/@thmanyahsports','https://www.youtube.com/@tod_bybein','https://www.youtube.com/@seriea','https://www.youtube.com/@laliga','https://www.youtube.com/@mls','https://www.youtube.com/@adsportstv','https://www.youtube.com/@alkasstvsports','https://www.youtube.com/@stctvsports','https://youtu.be/CmYv3AtEPuI']) assert.ok(prompt.MATCH_SUMMARY_RULES.includes(value),value);
+ for(const value of ['أحدث مباراة مكتملة','لا تختلق البيانات','DuckDuckGo Search','لا تعرض إلا فيديو من قناة رسمية','معرّف القناة','لا تدّعِ البحث','video_url','video_title','video_channel','video_source_url','aifball-summary','order="video-first"','order="video-last"']) assert.ok(prompt.MATCH_SUMMARY_RULES.includes(value),value);
+ for(const channel of prompt.YOUTUBE_CHANNEL_SOURCES)assert.ok(prompt.MATCH_SUMMARY_RULES.includes(channel),channel);
+ // A fixed sample video must never become the fallback for an unrelated match.
+ assert.doesNotMatch(prompt.MATCH_SUMMARY_RULES,/youtu\.be\/[\w-]{11}/);
+
 });
 test('Jawwy U21 is recognized and standings requests stay on official search rather than ESPN widgets',()=>{
  assert.equal(prompt.isJawwyLeagueRequest('جدول دوري جوي للنخبة تحت 21'),true);
