@@ -2,7 +2,7 @@
   "checkedAt": "2026-11-29",
   "framework": "Next.js 15.5.29",
   "tests": {
-    "passed": 187,
+    "passed": 191,
     "failed": 0
   },
   "typescriptDiagnostics": 0,
@@ -23,5 +23,22 @@
     "provider key rotation",
     "all biographies and data sources",
     "production deployment of this change"
-  ]
+  ],
+  "deployedApiCheck": {
+    "commit": "17756ddce0ccf97305a21824503cc5e83026a3b3",
+    "preview": "https://aifball-jpxj616wn-ai-fball.vercel.app/",
+    "total": 23,
+    "structuralViolations": 0,
+    "coverage": {
+      "scoped_statistics": 16,
+      "identity_only": 3,
+      "unavailable": 4
+    }
+  },
+  "deployedUiCheck": {
+    "commit": "17756ddce0ccf97305a21824503cc5e83026a3b3",
+    "streamedNoorResponseSeconds": 16,
+    "historyReopenedAfterReload": true,
+    "followupFix": "Suppress initial/stale and unavailable profile fallback; deployed followup check pending."
+  }
 }

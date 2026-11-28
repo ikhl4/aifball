@@ -158,6 +158,14 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   });
   if (!playerName.trim()) return null;
 
+  // Never flash generated facts or season controls while a fresh identity lookup is pending.
+  if (provider?.key !== lookupKey) return (
+    <section dir="rtl" aria-label="التحقق من بيانات اللاعب" aria-busy="true" className="w-full min-w-0 space-y-2 rounded-2xl border border-emerald-700/20 p-3">
+      <h2 className="text-base font-extrabold break-words">{playerName}</h2>
+      <p role="status" className="text-sm opacity-80">{lookupStatus}</p>
+    </section>
+  );
+
   // A source ambiguity cannot be resolved by model-supplied facts or images.
   // Show the identity question before offering any season/statistics controls.
   if (fetched?.status === 'identified') return (
@@ -177,6 +185,14 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
           ? 'تم تحديد اللاعب والنادي، لكن تعذر الاتصال بمصدر بياناته مؤقتًا. حاول مجددًا لاحقًا.'
           : 'تم تحديد اللاعب والنادي، لكن المصدر لم يُرجع سجلًا مطابقًا يمكن التحقق منه. لن نعرض أرقام لاعب آخر.')
         : lookupStatus}</p>
+    </section>
+  );
+
+  if (fetched?.status !== 'found') return (
+    <section dir="rtl" aria-label="حالة بيانات اللاعب" className="w-full min-w-0 space-y-2 rounded-2xl border border-emerald-700/20 p-3">
+      <h2 className="text-base font-extrabold break-words">{playerName}</h2>
+      <p role="status" className="text-sm opacity-80">{lookupStatus}</p>
+      <button type="button" className="text-sm underline" onClick={() => setLookupRetry(value => value + 1)}>إعادة جلب بيانات اللاعب</button>
     </section>
   );
 

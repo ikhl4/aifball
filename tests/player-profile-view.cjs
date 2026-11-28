@@ -14,7 +14,7 @@ function renderProfile(status, requestQuery, sourceData = {}, playerName = 'خا
   const lookupName=qualifier ? `${qualifier.name} (${qualifier.club})` : identityModule.exports.retiredNoorLookup(requestQuery || '') || 'Javi Guerra';
   let hook = 0;
   const react = { ...React, useEffect() {}, useState(initial) {
-    const value = hook++ === 1 ? { key: lookupName + ':2026-2027', data: { status, rows: [], ...sourceData } } : initial;
+    const value = hook++ === 1 && status !== 'pending' ? { key: status === 'stale' ? 'different-player' : lookupName + ':2026-2027', data: { status, rows: [], ...sourceData } } : initial;
     return [value, () => {}];
   } };
   const m = { exports: {} };
@@ -26,7 +26,7 @@ function renderProfile(status, requestQuery, sourceData = {}, playerName = 'خا
       if (name === 'react') return react;
       if (name.endsWith('player-identity')) return identityModule.exports;
       if (name === 'react/jsx-runtime') return require(name);
-      if (name.endsWith('player-profile-status')) return { playerProfileStatus: () => status === 'conflict' ? 'المصدر يعرض بيانات متعارضة' : 'الاسم يطابق أكثر من لاعب' };
+      if (name.endsWith('player-profile-status')) return require('./helpers/load-ts.cjs')()('lib/player-profile-status.ts');
       if (name.endsWith('football-names-ar')) return { footballNameInArabic: x => x };
       if (name.endsWith('competitions')) return { COMPETITIONS: {} };
       if (name.endsWith('SeasonText')) return { default: ({ children }) => children };
@@ -78,4 +78,21 @@ test('qualified retired Noor shows source identity without current-season contro
  const html=renderProfile('identified','نعم محمد نور لاعب الاتحاد المعتزل',{careerStatus:'retired',sourceName:'سعوديبيديا'},'محمد نور');
  assert.match(html,/محمد نور/);assert.match(html,/سعوديبيديا/);assert.match(html,/لاعب معتزل/);assert.match(html,/لا نعرض له إحصاءات الموسم الحالي/);
  assert.doesNotMatch(html,/<select|<button|2026-2027|example.org/);
+});
+
+
+test('pending lookup and stale cached profile cannot flash model facts, photos or season controls', () => {
+ for (const status of ['pending', 'stale']) {
+  const html = renderProfile(status, 'محمد نور لاعب الاتحاد المعتزل', {}, 'محمد نور');
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, /جاري التحقق/);
+  assert.doesNotMatch(html, /<img|<button|<select|<dd|نادي غير محسوم|example.org|2026-2027/);
+ }
+});
+test('unavailable and missing profiles never fall back to generated statistics or photos', () => {
+ for (const status of ['unavailable', 'not_found', undefined]) {
+  const html = renderProfile(status);
+  assert.match(html, /إعادة جلب بيانات اللاعب/);
+  assert.doesNotMatch(html, /<img|<select|<dd|نطاق إحصائيات|نادي غير محسوم|example.org|2026-2027/);
+ }
 });
