@@ -1,3 +1,4 @@
+import { liveResearchContext } from '../../../../lib/live-research';
 import { playerPromptIntent } from '../../../../lib/chat-intent';
 import { playerPresentationRules } from '../../../../lib/player-prompt';
 import { preferredAnswerLanguage } from '../../../../lib/app-language';
@@ -15,10 +16,11 @@ export async function POST(req: Request) {
     typeof body.idempotency_key !== 'string' || body.idempotency_key.length < 8 || body.idempotency_key.length > 160 ||
     (body.conversation_id !== undefined && (typeof body.conversation_id !== 'string' || body.conversation_id.length > 100))) return reply({ error: 'invalid_request' }, 400);
   try {
+    const research = await liveResearchContext(body.query, body.conversation_id);
     const response = await fetch(access.base + '/internal/chat-jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access.token },
       body: JSON.stringify({ owner: access.userId, idempotency_key: body.idempotency_key,
-        query: body.query.trim() + (playerPromptIntent(body.query, { conversationId: body.conversation_id }).playerCareer ? playerPresentationRules() : '') + preferredAnswerLanguage(body.language),
+        query: body.query.trim() + (playerPromptIntent(body.query, { conversationId: body.conversation_id }).playerCareer ? playerPresentationRules() : '') + research + preferredAnswerLanguage(body.language),
         conversation_id: body.conversation_id || '' }), cache: 'no-store', signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) return reply({ error: 'background_service_unavailable' }, 502);
