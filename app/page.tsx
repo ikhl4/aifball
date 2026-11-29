@@ -999,7 +999,9 @@ export default function FootPlayChat() {
     } });
     if (jobOwnerRef.current !== ownerId) return;
     if (result === 'aborted') {
-      if (activeRequestSession.current === sessionId) { activeRequestSession.current = null; setLoading(false); }
+      if (activeRequestSession.current === sessionId && activeRequest.current?.signal === signal) {
+        activeRequestSession.current = null; setLoading(false);
+      }
       return;
     }
     if (result === 'completed' || result === 'failed' || result === 'missing') {
@@ -1051,6 +1053,11 @@ export default function FootPlayChat() {
         } catch {}
       }
       if (session) {
+        // Hydration may not have populated the ref when Clerk becomes ready.
+        if (!sessionsRef.current.some(item => item.id === session!.id)) {
+          sessionsRef.current = [session, ...sessionsRef.current];
+          setSessions([...sessionsRef.current]);
+        }
         activeRequestSession.current = saved.sessionId;
         setCurrentSessionId(saved.sessionId);
         setConversationId(session.conversationId);
@@ -1623,14 +1630,38 @@ export default function FootPlayChat() {
   };
 
   const openSession = (session: ChatSession) => {
+    const latest = sessionsRef.current.find(item => item.id === session.id) || session;
+    const runningHere = activeRequestSession.current === session.id &&
+      activeRequest.current && !activeRequest.current.signal.aborted;
+    if (runningHere) {
+      // Opening the active history entry must not cancel its server-job polling.
+      setCurrentSessionId(latest.id);
+      setConversationId(latest.conversationId || '');
+      setMessages(latest.messages || []);
+      setSidebarOpen(false);
+      return;
+    }
     activeRequest.current?.abort();
+    activeRequest.current = null;
     activeRequestSession.current = null;
     setLoading(false);
 
     setCurrentSessionId(session.id);
-    setConversationId(session.conversationId || '');
-    setMessages(session.messages || []);
+    setConversationId(latest.conversationId || '');
+    setMessages(latest.messages || []);
     setSidebarOpen(false);
+    let pending: PendingChatJob | null = null;
+    try { pending = pendingChatJob(JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'), user?.id); } catch {}
+    if (pending?.sessionId === session.id) {
+      durableJobRef.current = pending;
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      activeRequestSession.current = session.id;
+      setLoading(true);
+      void pollDurableJob(pending.jobId, session.id, pending.ownerId, controller.signal).finally(() => {
+        if (activeRequest.current === controller) activeRequest.current = null;
+      });
+    }
   };
 
   return (
