@@ -13,6 +13,7 @@ import { introArtwork } from './intro-artwork';
 
 import AppIcon, { SportIconText } from './components/AppIcon';
 import ReadAloudButton from './components/ReadAloudButton';
+import NotificationSettings from './components/NotificationSettings';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   SignInButton,
@@ -1916,6 +1917,7 @@ export default function FootPlayChat() {
         </div>
 
         <div className="flex items-center gap-2">
+          <NotificationSettings language={language} isDark={isDarkMode} />
           <button type="button" onClick={() => setShowStandings(true)} aria-label={t('جداول الترتيب', 'Standings')} title={t('جداول الترتيب', 'Standings')}
             className="hidden sm:flex h-9 px-3 rounded-xl border border-emerald-500/30 bg-emerald-600/10 text-emerald-500 items-center justify-center gap-2 font-bold text-xs">
             <span aria-hidden="true">▤</span><span className="hidden sm:inline">{t('جداول الترتيب', 'Standings')}</span>
