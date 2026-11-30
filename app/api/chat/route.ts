@@ -398,7 +398,7 @@ export async function POST(req: Request) {
 
     // Queries, conversation IDs and provider errors must stay out of public diagnostics.
 
-    const { playerCareer, nameOnlyPlayer } = playerPromptIntent(query, { conversationId: conversation_id, hasImage });
+    const { playerCareer } = playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
     const baseQuery = /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
@@ -439,7 +439,10 @@ export async function POST(req: Request) {
     const clubIdentityRules = clubEntity ? `\nضبط هوية الكيان: المقصود حصراً ${clubEntity} لكرة القدم. لا تخلطه بمؤسسات تحمل الاسم نفسه مثل الهلال الأحمر المصري أو فرق أخرى. لا تستخدم صورة أو شعاراً إلا إذا أكد عنوان المصدر ووصف الصورة والنادي/الدولة تطابق الكيان؛ عند الشك احذف الصورة نهائياً. لا تعرض وسوم المكونات أو أسماءها التقنية أو رسائل تشخيص للمستخدم. إذا كان السؤال اسم النادي فقط، قدّم تعريفاً موجزاً بالنادي ولا تفترض أن المستخدم طلب أخباراً أو مباريات.\n` : '';
     const clubNewsIntentRules = clubNews ? `\nأولوية النية: سؤال «آخر أخبار» يعني أخباراً ومستجدات فعلية، وليس جدول مباريات. لا تجعل مواعيد المباريات عنوان الإجابة أو محتواها الرئيسي. إذا لم تتوفر أخبار موثقة، صرّح بذلك باختصار، ولا تعوضها بأخبار قديمة أو مواعيد فقط. لا تظهر اسم مكوّن تقني مثل aifball-club-news، ولا تُدرج صورة تعريفية غير مرتبطة مباشرة بالخبر.\n` : '';
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
-    const guidedQuery = baseQuery + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '') + preferredAnswerLanguage(body?.language);
+    const personResearchRules = playerCareer ? `
+بحث الشخصيات: ابحث أولاً بالاسم الكروي الكامل بالإنجليزية، ثم بلغته الأصلية عند الحاجة. لا تتطلب بحثاً جديداً لكل حقيقة تاريخية مستقرة معروفة بثقة؛ تحقق حديثاً من المنصب والنادي والحالة الحالية من إعلان النادي أو الاتحاد. إذا تعذر مصدر الإحصاءات لا تمنع السيرة. لا تعرض بطاقة إلا بعد إثبات أن اللاعب نشط. للمعتزل والمدرب والإداري سرد بلا بطاقة، مع مسيرته بعد الاعتزال وآخر منصب مؤكد. أجب بلغة المستخدم. عند وجود اسم كامل لا تكرر سؤال التوضيح؛ للاسم المختصر رجّح الشخصية الأشهر إذا كان السياق واضحاً واذكر الاسم الكامل، واستوضح فقط عند غموض مؤثر.
+` : '';
+    const guidedQuery = baseQuery + personResearchRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '') + preferredAnswerLanguage(body?.language);
 
     const difyStarted = performance.now();
     const apiRes = await fetch(url, {
@@ -520,17 +523,6 @@ export async function POST(req: Request) {
             stage: 'dify_stream_end', totalMs: Math.round(performance.now() - requestStarted), chunkCount,
           }));
         },
-      }));
-    }
-
-    // A lookup card is independent of Agent prose. It contains no asserted facts:
-    // identity, photos and statistics are confirmed by the profile endpoint.
-    if (observedBody && nameOnlyPlayer) {
-      const escape = (value: string) => value.replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c] || c));
-      const tag = `<aifball-player name="${escape(query)}" current_season="${currentFootballSeason()}" lookup_pending="true" />`;
-      observedBody = observedBody.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-        start(controller) { controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ event: 'aifball_player_seed', answer: tag }) + '\n\n')); },
-        transform(chunk, controller) { controller.enqueue(chunk); },
       }));
     }
 
