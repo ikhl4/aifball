@@ -33,7 +33,7 @@ export function playerPromptIntent(query: string, options: { conversationId?: st
   // Bare names are inferred only at the start of a conversation; short followups
   // such as «كم عمره» retain their existing conversation context.
   const bareName = !question && !club && (Boolean(playerNameSearchHint(q)) ||
-    (!options.conversationId && /^[\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+){1,3}$/u.test(q)));
+    (/^[\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+){1,3}$/u.test(q) && (!options.conversationId || q.split(' ').length>=3)));
   const statistics = /^(?:أرقام|ارقام|إحصائيات|احصائيات|stats|statistics)(?:\s|$)/i.test(q);
   return { playerCareer: seasonProfile || explicit || (statistics && !club) || bareName, nameOnlyPlayer: bareName && !explicit && !statistics };
 }
