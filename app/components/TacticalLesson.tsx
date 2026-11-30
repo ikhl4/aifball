@@ -61,8 +61,8 @@ export default function TacticalLesson({ name = '', isDark = true, trainingFirst
   };
   const restoreFrame = () => { setDrafts(previous => { const next = {...previous}; delete next[step]; return next; }); setSelected(null); setEditorMessage('استُعيدت المرحلة الأصلية.'); };
 
-  return <section dir="rtl" aria-label="استوديو التكتيك والتدريب" className={`my-5 w-full min-w-0 rounded-2xl border overflow-hidden ${surface}`}>
-    <header className="p-4 sm:p-5 border-b border-emerald-500/20">
+  return <section dir="rtl" aria-label="استوديو التكتيك والتدريب" className={`my-2 sm:my-5 w-full min-w-0 rounded-2xl border overflow-hidden ${surface}`}>
+    <header className="p-2 sm:p-5 border-b border-emerald-500/20">
       <p className="text-xs font-bold text-emerald-500 mb-2">فوتبلاي · تعلّم الفكرة ثم طبّقها</p>
       <h3 className="font-black text-lg sm:text-xl">{lesson?.title || 'استوديو التكتيك والتدريب'}</h3>
       <p className={`text-xs mt-2 leading-6 ${muted}`}>مخطط تعليمي من فوتبلاي، وليس تتبّعاً للاعبين أو تحليلاً لمباراة فعلية.</p>
@@ -84,7 +84,7 @@ export default function TacticalLesson({ name = '', isDark = true, trainingFirst
       </label>
     </header>
     {!lesson || !frame ? <p className="p-5 text-sm leading-7">{name && name !== 'library' ? `لا يوجد درس جاهز مطابق لـ«${name}» حالياً. ` : ''}اختر أحد الدروس المتاحة لفتح لوحة المراحل والتمرين.</p> : <>
-      <div role="tablist" aria-label="أقسام الدرس" className="grid grid-cols-3 gap-2 p-3">
+      <div role="tablist" aria-label="أقسام الدرس" className="grid grid-cols-3 gap-1 sm:gap-2 p-1.5 sm:p-3">
         {([['board', 'اللوحة التفاعلية'], ['drill', 'التطبيق التدريبي'], ['source', 'المصدر والشرح']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setPlaying(false); }} className={`${button} ${tab === id ? '!bg-emerald-600 !border-emerald-600 !text-white' : ''}`}>{label}</button>)}
       </div>
       <div role="tabpanel" className="px-3 pb-4 sm:px-5">
@@ -141,7 +141,7 @@ export default function TacticalLesson({ name = '', isDark = true, trainingFirst
           </div>}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4" aria-label="مراحل الفكرة">{lesson.frames.map((f,i)=><button key={f.title} aria-current={step===i?'step':undefined} className={`${button} ${step===i?'!border-emerald-500 !text-emerald-500':''}`} onClick={()=>go(i)}>{f.title}</button>)}</div>
-          <div aria-live="polite" className={`mt-3 p-4 rounded-xl ${isDark?'bg-black/20':'bg-emerald-50'}`}><h4 className="font-bold text-emerald-500">{frame.title}</h4><p className="text-sm leading-7 mt-1">{frame.instruction}</p></div>
+          <div aria-live="polite" className={`mt-2 sm:mt-3 p-2 sm:p-4 rounded-xl ${isDark?'bg-black/20':'bg-emerald-50'}`}><h4 className="font-bold text-emerald-500">{frame.title}</h4><p className="text-sm leading-7 mt-1">{frame.instruction}</p></div>
           <p className="text-xs font-bold mt-3">هدف الفكرة: {lesson.objective}</p>
         </>}
         {tab === 'drill' && <>
