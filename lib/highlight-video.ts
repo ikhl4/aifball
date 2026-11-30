@@ -346,6 +346,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
       fcbarcelona:'FC Barcelona',daznfootball:'DAZN Football',foxsports:'FOX Sports',
     };
     const channelIdsByHandle = new Map(Object.entries(VERIFIED_CHANNEL_IDS).map(([id,handle])=>[handle,id]));
+    channelIdsByHandle.set('officialbhafc','UCf-cpC9WAdOsas19JHipukA');
     // Keep club channels behind broadcasting rights holders. Search only the
     // two clubs actually involved; never return unrelated training or news.
     const clubChannels = [
@@ -385,7 +386,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     }
     // Broadcasters first; own club accounts are the next best source, not
     // generic reposts. Additional licensed official sports publishers last.
-    const stages=[[...new Set([...preferredHandles.slice(0,4), ...fixtureHandles(match), ...clubsInFixture.map(club=>club.handle)])],preferredHandles.slice(4),['daznfootball','foxsports']];
+    const stages=[[...new Set([...preferredHandles.slice(0,2), ...fixtureHandles(match), ...clubsInFixture.map(club=>club.handle), ...preferredHandles.slice(2,4)])],preferredHandles.slice(4),['daznfootball','foxsports']];
     for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=5) {
       const batch=stage.slice(offset,offset+5);
       const results=await Promise.allSettled(batch.map(publisherFeed));
