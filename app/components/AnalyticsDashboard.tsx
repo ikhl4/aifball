@@ -91,7 +91,7 @@ export default function AnalyticsDashboard({ compact = false, isDark = true }: {
     <header className={`relative overflow-hidden rounded-[1.6rem] border px-5 py-6 sm:px-8 sm:py-9 ${isDark?'border-emerald-500/25 bg-gradient-to-bl from-[#1a5a42] to-[#102b21]':'border-emerald-900/15 bg-gradient-to-bl from-[#d8f6e7] to-white'}`}>
       <div aria-hidden="true" className="pointer-events-none absolute -end-16 -top-16 h-56 w-56 rounded-full border border-current opacity-15 before:absolute before:inset-6 before:rounded-full before:border before:border-current after:absolute after:inset-16 after:rounded-full after:border after:border-current" />
       <div className="relative">
-        <h2 className="text-2xl font-black sm:text-4xl">{compact?'نبض المباريات':'مركز الاحصائيات'}</h2>
+        <h2 className="text-xl font-black sm:text-4xl">{compact?'نبض المباريات':'مركز الاحصائيات'}</h2>
         <p className="mt-2 max-w-sm text-xs leading-6 opacity-85 sm:text-sm">اختر مباراة لفتح الإحصائيات والتشكيلة وخرائط الملعب.</p>
         {compact && <Link href="/analytics" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">افتح مركز الاحصائيات</Link>}
       </div>
@@ -100,7 +100,7 @@ export default function AnalyticsDashboard({ compact = false, isDark = true }: {
       {([['matches','المباريات'],['numbers','مؤشرات البطولة'],['standings','الترتيب']] as const).map(([id,title])=><button type="button" key={id} className={chip(section===id)} aria-pressed={section===id} onClick={()=>setSection(id)}>{title}</button>)}
     </nav>}
     {section==='standings' ? <StandingsExplorer isDark={isDark} showAttribution={false} /> : <>
-      <div className={`my-3 grid grid-cols-2 gap-2 rounded-xl border p-3 sm:grid-cols-4 ${panel}`}>
+      <div className={`my-2 sm:my-3 grid grid-cols-2 gap-1.5 sm:gap-2 rounded-xl border p-2 sm:p-3 sm:grid-cols-4 ${panel}`}>
         <label className="min-w-0 space-y-1 text-xs font-bold">البطولة
           <select value={league} onChange={e=>{setLeague(e.target.value);setTeam('');setSelected(null);}} className={field}>
             <option value="all">كل البطولات</option>
