@@ -36,6 +36,47 @@ function verifiedPublisher(handle: string, channelId: string, channelName: strin
   return HIGHLIGHT_CHANNELS.includes(handle as typeof HIGHLIGHT_CHANNELS[number]);
 }
 const norm = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\u064b-\u065f\u0670ـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/اتليتيكو/g, 'اتلتيكو').replace(/\bبايرن ميونخ\b/g, 'بايرن').replace(/\s+/g, ' ').trim();
+// Explicit aliases avoid ambiguous generic words such as "United" or "City".
+const teamAliasGroups = [
+ ['Brighton','Brighton & Hove Albion','Brighton and Hove Albion','برايتون'],
+ ['Newcastle','Newcastle United','Newcastle United FC','نيوكاسل','نيوكاسل يونايتد'],
+ ['AC Milan','Milan','ميلان'], ['Manchester United','Man United','Man Utd','مانشستر يونايتد'],
+ ['Manchester City','Man City','مانشستر سيتي'], ['Tottenham Hotspur','Tottenham','Spurs','توتنهام'],
+ ['SC Freiburg','Freiburg','فرايبورغ'], ['TSG Hoffenheim','Hoffenheim','هوفنهايم'],
+ ['FC Augsburg','Augsburg','أوغسبورغ'], ['Bayer Leverkusen','Bayer 04 Leverkusen','Leverkusen','باير ليفركوزن'],
+ ['AJ Auxerre','Auxerre','أوكسير'], ['Stade Rennais','Rennes','رين'], ['AS Monaco','Monaco','موناكو'],
+ ['FC Barcelona','Barcelona','برشلونة'], ['AS Roma','Roma','روما']
+];
+function teamAliases(team:string):string[] {
+ const aliases=new Set([norm(team),norm(footballNameInArabic(team)||team)]);
+ const stripped=norm(team).replace(/^(?:fc|sc|afc|cf|ac|as|tsg|aj) /,'').replace(/ (?:fc|sc|afc|cf)$/,'');
+ if(stripped.length>=4)aliases.add(stripped);
+ for(const group of teamAliasGroups)if(group.some(v=>aliases.has(norm(v))))for(const v of group)aliases.add(norm(v));
+ return [...aliases];
+}
+// Club accounts are explicitly bound to the participating team, never to a generic title.
+const fixtureClubChannels = [
+ {handle:'officialbhafc',names:['Brighton','Brighton & Hove Albion']},
+ {handle:'newcastleunited',names:['Newcastle','Newcastle United']},
+ {handle:'fcbarcelona',names:['Barcelona','FC Barcelona']},
+ {handle:'ittihadclub',names:['Al Ittihad','الاتحاد']},
+ {handle:'liverpoolfc',names:['Liverpool']},
+ {handle:'arsenal',names:['Arsenal']},
+ {handle:'mancity',names:['Manchester City']},
+ {handle:'manutd',names:['Manchester United']},
+ {handle:'chelseafc',names:['Chelsea']},
+ {handle:'tottenhamhotspur',names:['Tottenham Hotspur']},
+ {handle:'realmadrid',names:['Real Madrid']},
+ {handle:'fcbayern',names:['Bayern Munich','Bayern München','Bayern']},
+ {handle:'bvb',names:['Borussia Dortmund','Dortmund']},
+ {handle:'juventus',names:['Juventus']},
+ {handle:'acmilan',names:['AC Milan','Milan']},
+ {handle:'inter',names:['Inter Milan','Inter']},
+ {handle:'psg',names:['Paris Saint-Germain','PSG']}
+];
+function fixtureHandles(match:HighlightMatch):string[] {
+ return fixtureClubChannels.filter(club=>[match.home,match.away].some(team=>club.names.some(name=>teamAliases(team).includes(norm(name))))).map(c=>c.handle);
+}
 const text = (v: any): string => v?.simpleText || v?.content || (Array.isArray(v?.runs) ? v.runs.map((r: any) => r.text || '').join('') : '');
 
 /** Parse a public page's JSON without executing any page code. */
@@ -82,7 +123,7 @@ export function feedVideos(xml: string, channelId: string): { id: string; title:
 export function matchesTeams(title: string, match: HighlightMatch): boolean {
   const value = norm(title);
   return [match.home, match.away].every(team => {
-    const aliases = [team, footballNameInArabic(team)].filter(Boolean).map(name => norm(name!));
+    const aliases = teamAliases(team);
     if (aliases.includes('paris saint germain') || aliases.includes('باريس سان جيرمان')) aliases.push('psg', 'باريس سان جيرمان');
     // Official highlight titles often omit city suffixes or use different Arabic spellings.
     if (aliases.some(a => /^(?:atletico madrid|atletico de madrid|اتلتيكو مدريد|اتلتيكو)$/.test(a))) aliases.push('atletico', 'atletico madrid', 'اتلتيكو');
@@ -96,7 +137,7 @@ export function videoMetadata(html: string, id: string, match: HighlightMatch, e
   const publisherName = String(m?.ownerChannelName || d?.author || '').toLowerCase().trim();
   // Require an approved @handle or a separately verified channel ID;
   // a display name is insufficient because it can be imitated.
-  const recognized = verifiedPublisher(handle, String(d?.channelId || ''), publisherName);
+  const recognized = verifiedPublisher(handle, String(d?.channelId || ''), publisherName) || fixtureHandles(match).includes(handle);
   // Keep identity checks strict, but identify precisely which one failed.
   if (!d?.videoId) throw Error('VIDEO_ID_MISSING');
   if (d.videoId !== id) throw Error('VIDEO_ID_MISMATCH');
@@ -105,7 +146,7 @@ export function videoMetadata(html: string, id: string, match: HighlightMatch, e
   if (!matchesTeams(d.title || '', match)) throw Error('VIDEO_TITLE_MISMATCH');
   const publishedAt = m?.publishDate || m?.uploadDate || '', published = Date.parse(publishedAt), played = Date.parse(match.date + 'T00:00:00+03:00');
   // Publication can cross midnight; never use a previous season's meeting.
-  if (!Number.isFinite(played) || (Number.isFinite(published) && (published < played - 86400000 || published > played + 14 * 86400000))) throw Error('VIDEO_DATE');
+  if (!Number.isFinite(played) || !Number.isFinite(published) || published < played - 86400000 || published > played + 14 * 86400000) throw Error('VIDEO_DATE');
   if (!['OK', 'UNPLAYABLE'].includes(p.playabilityStatus?.status)) throw Error('VIDEO_UNAVAILABLE');
   return { id, url: `https://www.youtube.com/watch?v=${id}`, title: d.title, channel: m.ownerChannelName || d.author, publishedAt, embeddable: p.playabilityStatus?.playableInEmbed === true };
 }
@@ -206,6 +247,27 @@ export function youtubeSearchEntries(data: any): YoutubeSearchEntry[] {
   visit(data?.contents);
   return [...new Map(entries.map(v => [v.id, v])).values()];
 }
+/** Discover any fixture club using YouTube's verified channel badge and exact identity,
+ * not a guessed handle or an account merely calling itself official. */
+export function verifiedFixtureClub(data:any,channelId:string,match:HighlightMatch):string|null {
+ const meta=data?.metadata?.channelMetadataRenderer;
+ if(!meta||meta.externalId!==channelId||!/^UC[\w-]{22}$/.test(channelId))return null;
+ const name=String(meta.title||'');
+ const clean=(v:string)=>norm(v).replace(/^official /,'').replace(/ official$/,'').replace(/ (?:football club|fc|sc|afc)$/,'').trim();
+ const exact=[match.home,match.away].some(team=>teamAliases(team).some(alias=>clean(alias)===clean(name)));
+ if(!exact)return null;
+ // Only channel header verification, not badges belonging to featured channels/videos.
+ const header=data.header;
+ let verified=false;
+ const visit=(node:any):void=>{
+   if(!node||typeof node!=='object')return;
+   if(node.metadataBadgeRenderer?.style==='BADGE_STYLE_TYPE_VERIFIED'||node.badgeViewModel?.badgeStyle==='BADGE_STYLE_TYPE_VERIFIED')verified=true;
+   if(node.icon?.iconType==='CHECK_CIRCLE_THICK' && /verified/i.test(String(node.tooltip||'')))verified=true;
+   for(const [k,v] of Object.entries(node))if(!/videoRenderer|channelRenderer|shelfRenderer/.test(k))visit(v);
+ };
+ visit(header);
+ return verified?name:null;
+}
 export function searchDateMatches(published: string, matchDate: string, now = Date.now()): boolean {
   const played = Date.parse(matchDate + 'T00:00:00+03:00');
   if (!Number.isFinite(played)) return false;
@@ -264,8 +326,8 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
   const check = async (id: string, channelId?: string) => videoMetadata(await html(`https://www.youtube.com/watch?v=${id}`, c.signal, fetcher), id, match, channelId);
   const verifiedSearchChannel = new Map<string, boolean>();
   async function verifySearchChannel(entry: YoutubeSearchEntry): Promise<boolean> {
-    if (verifiedPublisher(entry.handle, entry.channelId, entry.channelName)) return true;
-    if (!/^UC[\\w-]{22}$/.test(entry.channelId)) return false;
+    if (verifiedPublisher(entry.handle, entry.channelId, entry.channelName) || (fixtureHandles(match).includes(entry.handle) && /^UC[\w-]{22}$/.test(entry.channelId))) return true;
+    if (!/^UC[\w-]{22}$/.test(entry.channelId)) return false;
     const cached=verifiedSearchChannel.get(entry.channelId);
     if(cached!==undefined)return cached;
     try {
@@ -278,7 +340,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
       const name=String(metadata?.title||'').toLowerCase().trim();
       const handle=handleOf(String(metadata?.vanityChannelUrl||''));
       const approved=channelId===entry.channelId &&
-        (handle && HIGHLIGHT_CHANNELS.includes(handle as typeof HIGHLIGHT_CHANNELS[number]) ||
+        (handle && (HIGHLIGHT_CHANNELS.includes(handle as typeof HIGHLIGHT_CHANNELS[number]) || fixtureHandles(match).includes(handle)) ||
           OFFICIAL_CHANNEL_TITLES.has(name));
       verifiedSearchChannel.set(entry.channelId,Boolean(approved));
       return Boolean(approved);
@@ -305,6 +367,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
       fcbarcelona:'FC Barcelona',daznfootball:'DAZN Football',foxsports:'FOX Sports',
     };
     const channelIdsByHandle = new Map(Object.entries(VERIFIED_CHANNEL_IDS).map(([id,handle])=>[handle,id]));
+    channelIdsByHandle.set('officialbhafc','UCf-cpC9WAdOsas19JHipukA');
     // Keep club channels behind broadcasting rights holders. Search only the
     // two clubs actually involved; never return unrelated training or news.
     const clubChannels = [
@@ -344,9 +407,9 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     }
     // Broadcasters first; own club accounts are the next best source, not
     // generic reposts. Additional licensed official sports publishers last.
-    const stages=[preferredHandles,clubsInFixture.map(club=>club.handle),['daznfootball','foxsports']];
-    for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=5) {
-      const batch=stage.slice(offset,offset+5);
+    const stages=[[...preferredHandles,'daznfootball','foxsports']];
+    for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=stage.length) {
+      const batch=stage.slice(offset,offset+stage.length);
       const results=await Promise.allSettled(batch.map(publisherFeed));
       for(const item of results) {
         if(item.status==='fulfilled' && item.value) {
@@ -359,6 +422,8 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     if (candidateId) diagnostics.result = 'candidate_supplied';
     if (candidateId) { try { return { status: 'found', video: await check(candidateId) }; } catch { /* Try the official channel instead of declaring absence. */ } }
     const queries = [
+      teamAliases(match.home)[0] + ' ' + teamAliases(match.away)[0] + ' highlights ' + match.date,
+      match.home + ' ' + match.away + ' highlights official club',
       // Regional rights holders first: Saudi Pro League highlights are often
       // published by Thmanyah rather than beIN/TOD.
       'رياضة ثمانية ملخص ' + (footballNameInArabic(match.home)||match.home) + ' ' + (footballNameInArabic(match.away)||match.away) + ' ' + match.date.slice(0,4),
@@ -398,6 +463,27 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
         }
       } catch (err) { failed = true; diagnostics.ddgErrors++; const kind = err instanceof Error ? err.message : 'UNKNOWN';
         if (!diagnostics.ddgErrorKinds.includes(kind)) diagnostics.ddgErrorKinds.push(kind.slice(0, 40)); }
+    }
+    // No broadcaster feed match: search BOTH clubs, including clubs unknown to the static list.
+    // Discovery queries run concurrently; a result must have a verified club identity and date.
+    const clubQueries=[...new Set([match.home,match.away].map(team=>team+' '+[match.home,match.away].join(' ')+' highlights official'))];
+    const clubSearch=async(query:string):Promise<HighlightVideo|null>=>{
+      const data=pageJson(await html('https://www.youtube.com/results?search_query='+encodeURIComponent(query),c.signal,fetcher),'ytInitialData');
+      const entries=youtubeSearchEntries(data).filter(e=>matchesTeams(e.title,match)&&searchDateMatches(e.published,match.date)&&/^UC[\w-]{22}$/.test(e.channelId)).slice(0,8);
+      for(const e of entries){
+        try{
+          const page=pageJson(await html('https://www.youtube.com/channel/'+e.channelId+'/videos',c.signal,fetcher),'ytInitialData');
+          const club=verifiedFixtureClub(page,e.channelId,match);
+          if(!club)continue;
+          // The channel's verified identity, search video ID, title and upload date are corroborated.
+          return {id:e.id,url:'https://www.youtube.com/watch?v='+e.id,title:e.title,channel:club,publishedAt:'',embeddable:false};
+        }catch{}
+      }
+      return null;
+    };
+    const fallback=await Promise.allSettled([...fixtureHandles(match).map(publisherFeed),...clubQueries.map(clubSearch)]);
+    for(const item of fallback)if(item.status==='fulfilled'&&item.value){
+      diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
     }
     // Discover verified publishers in YouTube search, then scan official uploads.
     for (const query of [...new Set(queries.map(q => q.replace('site:youtube.com/watch ', '')))]) {
@@ -443,9 +529,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
             // A year printed in the video title, plus a known official channel,
             // is a conservative fallback when the matching fixture is unambiguous.
             const exactOfficial = await verifySearchChannel(entry);
-            const titleYear = entry.title.includes(match.date.slice(0,4));
-            const dateVerified = searchDateMatches(entry.published, match.date)
-              || (!entry.published.trim() && titleYear && exactOfficial);
+            const dateVerified = searchDateMatches(entry.published, match.date);
             if (!dateVerified) {
               diagnostics.searchDateRejected++;
               if (diagnostics.searchPublicationExamples.length < 5) diagnostics.searchPublicationExamples.push(entry.published.slice(0, 70));

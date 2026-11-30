@@ -1,4 +1,5 @@
 'use client';
+import { footballDisplayName } from '../../lib/match-display-ar';
 
 import FootballTeamBadge from './FootballTeamBadge';
 import { officialClubBadge } from '../../lib/official-club-badges';
@@ -667,7 +668,7 @@ function displayTeamName(
     return SAUDI_TEAMS[team.id];
   }
 
-  return footballNameInArabic(team.name) || TEAM_NAMES_AR[team.name] || team.name;
+  return footballNameInArabic(team.name) || TEAM_NAMES_AR[team.name] || footballDisplayName(team.name,'ar');
 }
 
 function displayGroupName(

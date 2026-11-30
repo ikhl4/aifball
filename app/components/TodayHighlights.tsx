@@ -1,4 +1,5 @@
 'use client';
+import { footballDisplayName } from '../../lib/match-display-ar';
 
 import { useEffect, useMemo, useState } from 'react';
 import { appleCompetitionNames, type AppleMatch, type AppleSchedule } from '../../lib/apple-sports-types';
@@ -55,7 +56,7 @@ function scoreValue(match:AppleMatch):string {
   return scores.length===2&&scores.every(x=>typeof x==='number')?scores.join(' - '):'—';
 }
 function matchLabel(match:AppleMatch,language:AppLanguage):string {
-  const sides=match.sides.slice(0,2).map(s=>language==='ar'?s.name:(s.englishName||s.name));
+  const sides=match.sides.slice(0,2).map(s=>language==='ar'?footballDisplayName(s.name,'ar'):(s.englishName||s.name));
   if(sides.length===2&&sides.every(Boolean))return sides.join(language==='ar'?' × ':' vs ');
   return (language==='ar'?match.name:(match.englishName||match.name))||'';
 }

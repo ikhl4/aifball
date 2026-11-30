@@ -41,6 +41,17 @@ export function matchNameInArabic(value: string): string {
     word.replace(/sch|sh|ch|th|ph|kh|gh|zh|ck|qu|ai|ay|ee|oo|ou|ei|ng|nh|lh|[a-z]/g, part => latin[part]));
 }
 
+/** Display-only localization; never use this fallback for matching provider identities. */
+export function footballDisplayName(value:string,language:'ar'|'en'='ar'):string {
+ if(language==='en'||!value)return value;
+ const exact=footballNameInArabic(value);
+ if(exact)return exact;
+ const age=value.match(/\s+(?:U|Under[- ]?)(\d{2})$/i);
+ if(age)return footballDisplayName(value.slice(0,age.index).trim(),'ar')+' تحت '+age[1];
+ const stripped=value.replace(/^(?:FC|SC|AFC|CF|AC|AS|TSG|AJ)\s+/i,'').replace(/\s+(?:FC|SC|AFC|CF)$/i,'');
+ return footballNameInArabic(stripped)||matchNameInArabic(value);
+}
+
 export function matchNumberInArabic(value: string | number | null | undefined): string {
   return value == null ? '—' : String(value).replace(/\d/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)])
     .replace(/(\p{Nd})\.(?=\p{Nd})/gu, '$1٫').replace(/%/g, '٪');
