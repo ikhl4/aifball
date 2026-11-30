@@ -935,7 +935,7 @@ export default function LeagueDashboard({
       }`}
     >
       <div
-        className={`p-4 sm:p-6 border-b ${
+        className={`p-2 sm:p-6 border-b ${
           isDark
             ? 'border-gray-800'
             : 'border-gray-200'
@@ -944,7 +944,7 @@ export default function LeagueDashboard({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0 ${
+              className={`w-8 h-8 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 ${
                 isDark
                   ? 'bg-emerald-900/30'
                   : 'bg-emerald-50'
@@ -954,7 +954,7 @@ export default function LeagueDashboard({
             </div>
 
             <div className="min-w-0">
-              <h2 className="text-base sm:text-xl font-extrabold leading-snug">
+              <h2 className="text-sm sm:text-xl font-extrabold leading-snug">
                 {displayLeagueName}
               </h2>
 
@@ -996,7 +996,7 @@ export default function LeagueDashboard({
           </button>
         </div>
 
-        {showAttribution && <div className="flex items-center justify-between gap-2 mt-4 text-[11px] text-gray-500">
+        {showAttribution && <div className="flex items-center justify-between gap-2 mt-2 sm:mt-4 text-[11px] text-gray-500">
           <span>
             {t.source}:{' '}
             <bdi dir="ltr">
@@ -1144,7 +1144,7 @@ export default function LeagueDashboard({
             aria-label={`${t.standings}: ${displayLeagueName}`}
             tabIndex={0}
           >
-            <table className="w-full min-w-[690px] border-separate border-spacing-0 text-center text-xs sm:text-sm whitespace-nowrap tabular-nums">
+            <table className="w-full min-w-[540px] sm:min-w-[690px] border-separate border-spacing-0 text-center text-xs sm:text-sm whitespace-nowrap tabular-nums">
               <thead
                 className={
                   isDark
@@ -1155,70 +1155,70 @@ export default function LeagueDashboard({
                 <tr>
                   <th
                     scope="col"
-                    className={`sticky ${rankSticky} z-20 py-3 px-2 w-9 border-b ${headerBg} ${cellBorder}`}
+                    className={`sticky ${rankSticky} z-20 py-1.5 sm:py-3 px-1 sm:px-2 w-9 border-b ${headerBg} ${cellBorder}`}
                   >
                     #
                   </th>
 
                   <th
                     scope="col"
-                    className={`sticky ${teamSticky} z-20 py-3 px-3 ${teamAlign} min-w-[145px] border-b ${headerBg} ${cellBorder}`}
+                    className={`sticky ${teamSticky} z-20 py-1.5 sm:py-3 px-1.5 sm:px-3 ${teamAlign} min-w-[100px] sm:min-w-[145px] border-b ${headerBg} ${cellBorder}`}
                   >
                     {t.team}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 border-b ${cellBorder}`}
                   >
                     {t.played}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 text-emerald-500 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 text-emerald-500 border-b ${cellBorder}`}
                   >
                     {t.won}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 text-yellow-500 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 text-yellow-500 border-b ${cellBorder}`}
                   >
                     {t.draw}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 text-red-500 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 text-red-500 border-b ${cellBorder}`}
                   >
                     {t.lost}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 border-b ${cellBorder}`}
                   >
                     {t.gf}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 border-b ${cellBorder}`}
                   >
                     {t.ga}
                   </th>
 
                   <th
                     scope="col"
-                    className={`py-3 px-2 border-b ${cellBorder}`}
+                    className={`py-1.5 sm:py-3 px-1 sm:px-2 border-b ${cellBorder}`}
                   >
                     +/-
                   </th>
 
                   <th
                     scope="col"
-                    className={`sticky ${pointsSticky} z-20 py-3 px-2 min-w-[56px] border-b ${headerBg} ${cellBorder}`}
+                    className={`sticky ${pointsSticky} z-20 py-1.5 sm:py-3 px-1 sm:px-2 min-w-[56px] border-b ${headerBg} ${cellBorder}`}
                   >
                     {t.points}
                   </th>
@@ -1254,7 +1254,7 @@ export default function LeagueDashboard({
                     >
                       <td
                         title={zoneTitle}
-                        className={`sticky ${rankSticky} z-10 py-3.5 px-2 w-9 font-extrabold text-gray-400 border-b ${stickyBg} ${cellBorder} ${zoneStripe}`}
+                        className={`sticky ${rankSticky} z-10 py-1.5 sm:py-3.5 px-1 sm:px-2 w-7 sm:w-9 font-extrabold text-gray-400 border-b ${stickyBg} ${cellBorder} ${zoneStripe}`}
                       >
                         {displayNumber(
                           team.position
@@ -1262,7 +1262,7 @@ export default function LeagueDashboard({
                       </td>
 
                       <td
-                        className={`sticky ${teamSticky} z-10 py-3.5 px-3 ${teamAlign} font-bold border-b ${stickyBg} ${cellBorder}`}
+                        className={`sticky ${teamSticky} z-10 py-1.5 sm:py-3.5 px-1.5 sm:px-3 ${teamAlign} font-bold border-b ${stickyBg} ${cellBorder}`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {officialClubBadge(teamName) ? (
@@ -1273,7 +1273,7 @@ export default function LeagueDashboard({
                               src={team.logo}
                               alt=""
                               loading="lazy"
-                              className="w-8 h-8 object-contain flex-shrink-0"
+                              className="w-5 h-5 sm:w-8 sm:h-8 object-contain flex-shrink-0"
                               onError={(event) => {
                                 event.currentTarget.style.display =
                                   'none';
@@ -1286,7 +1286,7 @@ export default function LeagueDashboard({
                           )}
 
                           <span
-                            className="truncate max-w-[135px] sm:max-w-[200px]"
+                            className="truncate max-w-[100px] sm:max-w-[200px]"
                             title={teamName}
                           >
                             {teamName}
@@ -1295,37 +1295,37 @@ export default function LeagueDashboard({
                       </td>
 
                       <td
-                        className={`py-3 px-2 text-gray-400 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 text-gray-400 border-b ${cellBorder}`}
                       >
                         {displayNumber(team.played)}
                       </td>
 
                       <td
-                        className={`py-3 px-2 font-bold text-emerald-500 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 font-bold text-emerald-500 border-b ${cellBorder}`}
                       >
                         {displayNumber(team.won)}
                       </td>
 
                       <td
-                        className={`py-3 px-2 font-bold text-yellow-500 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 font-bold text-yellow-500 border-b ${cellBorder}`}
                       >
                         {displayNumber(team.draw)}
                       </td>
 
                       <td
-                        className={`py-3 px-2 font-bold text-red-500 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 font-bold text-red-500 border-b ${cellBorder}`}
                       >
                         {displayNumber(team.lost)}
                       </td>
 
                       <td
-                        className={`py-3 px-2 text-gray-400 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 text-gray-400 border-b ${cellBorder}`}
                       >
                         {displayNumber(team.goalsFor)}
                       </td>
 
                       <td
-                        className={`py-3 px-2 text-gray-400 border-b ${cellBorder}`}
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 text-gray-400 border-b ${cellBorder}`}
                       >
                         {displayNumber(
                           team.goalsAgainst
@@ -1334,7 +1334,7 @@ export default function LeagueDashboard({
 
                       <td
                         dir="ltr"
-                        className={`py-3 px-2 font-bold border-b ${cellBorder} ${
+                        className={`py-1.5 sm:py-3 px-1 sm:px-2 font-bold border-b ${cellBorder} ${
                           team.goalDifference === null
                             ? 'text-gray-500'
                             : team.goalDifference > 0
@@ -1350,10 +1350,10 @@ export default function LeagueDashboard({
                       </td>
 
                       <td
-                        className={`sticky ${pointsSticky} z-10 py-3 px-2 border-b ${stickyBg} ${cellBorder}`}
+                        className={`sticky ${pointsSticky} z-10 py-1.5 sm:py-3 px-1 sm:px-2 border-b ${stickyBg} ${cellBorder}`}
                       >
                         <span
-                          className={`inline-flex items-center justify-center min-w-10 px-2 py-1.5 rounded-lg font-extrabold ${
+                          className={`inline-flex items-center justify-center min-w-7 sm:min-w-10 px-1 sm:px-2 py-0.5 sm:py-1.5 rounded-lg font-extrabold ${
                             isDark
                               ? 'bg-emerald-900/30 text-emerald-300 ring-1 ring-emerald-500/15'
                               : 'bg-emerald-100 text-emerald-700'
