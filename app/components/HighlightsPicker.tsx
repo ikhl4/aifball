@@ -1,4 +1,5 @@
 'use client';
+import { footballDisplayName } from '../../lib/match-display-ar';
 
 import { useEffect, useMemo, useState } from 'react';
 import { footballLeagues, type FootballBoard, type FootballEvent } from '../../lib/football-scoreboard';
@@ -17,7 +18,7 @@ const displayAliases: Record<string,string> = {'ac milan':'ميلان','newcastl
 function displayArabicTeam(name:string):string {
   const age=name.match(/\s+(?:U|Under[- ]?)(\d{2})$/i);
   const base=age?name.slice(0,age.index).trim():name;
-  const label=displayAliases[base.toLowerCase()]||footballNameInArabic(base)||base;
+  const label=displayAliases[base.toLowerCase()]||footballDisplayName(base,'ar');
   return age?label+' تحت '+age[1]:label;
 }
 const dateKey=(d:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -93,7 +94,7 @@ export default function HighlightsPicker({ language='ar', isDark=true, onRequest
   const sorted=useMemo(()=>[...matches].sort((a,b)=>matchWeight(b)-matchWeight(a)||a.date.localeCompare(b.date)),[matches]);
   const chosen=showAll?sorted:sorted.slice(0,6);
   const send=(m:Match)=>{
-    const names=language==='ar'?m.names:m.englishNames;
+    const names=language==='ar'?m.englishNames.map(displayArabicTeam):m.englishNames;
     const fixture=names.join(language==='ar'?' ضد ':' vs ');
     const league=competitions.get(m.code);
     const comp=language==='ar'?league?.ar||m.code:league?.en||m.code;
