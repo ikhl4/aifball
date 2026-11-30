@@ -142,3 +142,17 @@ test('a silent broken stream times out, preserves received text and cancels with
  await assert.rejects(stream.consumeChatStream(body,e=>{text=accumulated.apply(e)||text;},undefined,{idleTimeoutMs:10}),/CHAT_STREAM_IDLE/);
  assert.equal(text,'جزء محفوظ');assert.equal(cancelled,true);assert.equal(body.locked,false);
 });
+
+test('retired player classification removes active-season seed and keeps career prose',()=>{
+ const a=stream.createChatAnswer();
+ a.apply({event:'aifball_player_seed',answer:'<aifball-player name="هيرنان كريسبو" lookup_pending="true" />'});
+ const result=a.apply({event:'agent_message',answer:'<aifball-player name="هيرنان كريسبو" status="retired" />\nقصة المسيرة\nماذا بعد الاعتزال؟'});
+ assert.equal(result,'قصة المسيرة\nماذا بعد الاعتزال؟');
+ assert.equal(a.apply({event:'message',answer:'المسيرة التدريبية'}),'المسيرة التدريبية');
+ assert.equal(stream.normalizePlayerMarkup('<aifball-player status="retired" name="Crespo" />\nCareer after retirement'),'Career after retirement');
+ const b=stream.createChatAnswer();
+ assert.equal(b.apply({event:'message',answer:'<aifball-player status="retired" name="Crespo" />\nCareer'}),'Career');
+});
+test('retirement questions get player presentation rules',()=>{
+ for(const q of ['هيرنان كريسبو بعد الاعتزال','هل اعتزل هيرنان كريسبو','Crespo retirement'])assert.equal(intent(q).playerCareer,true,q);
+});

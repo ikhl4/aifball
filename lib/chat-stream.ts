@@ -23,7 +23,7 @@ export function createChatAnswer() {
       else if (event.event === 'agent_message') { agent = true; answer += event.answer; }
       else if (event.event === 'message') answer = agent ? event.answer : answer + event.answer;
       else return null;
-      if (!seed) return answer;
+      if (!seed) return hideRetiredPlayerCard(answer);
       // Render one independent card on its own line, even when the Agent wraps
       // its tag in prose/fences or omits it from a final message. Moderation still
       // replaces all model prose; the app-owned lookup widget remains separate.
@@ -38,19 +38,22 @@ export function createChatAnswer() {
         if (season && !/\bcurrent_season=/.test(card)) card = card.replace(/\s*\/?>$/, ` current_season="${season}" />`);
       }
       const prose = answer.replace(/<aifball-player\b[^>]*\/?\s*>/gi, '').trimStart();
-      return card + '\n\n' + prose;
+      return isRetiredPlayerTag(card) ? prose : card + '\n\n' + prose;
     },
   };
 }
 
+function isRetiredPlayerTag(tag:string):boolean { return /\bstatus\s*=\s*["']retired["']/i.test(tag); }
+export function hideRetiredPlayerCard(text:string):string { return text.replace(/<aifball-player\b[^>]*\/?\s*>/gi,tag=>isRetiredPlayerTag(tag)?'':tag).trimStart(); }
+
 /** Normalize existing/saved and background-worker replies as well as live streams. */
 export function normalizePlayerMarkup(text: string): string {
-  return text.replace(/```(?:html|xml)?\s*\n\s*(<aifball-player\b[^>]*\/?\s*>)\s*\n```/gi, '$1')
+  return hideRetiredPlayerCard(text.replace(/```(?:html|xml)?\s*\n\s*(<aifball-player\b[^>]*\/?\s*>)\s*\n```/gi, '$1')
     .replace(/<aifball-player\b[^>]*\/?\s*>/gi, (tag: string, offset: number, input: string) => {
       const before = offset > 0 && input[offset - 1] !== '\n' ? '\n' : '';
       const after = input[offset + tag.length] !== '\n' ? '\n' : '';
       return before + tag.replace(/[\r\n]+/g, ' ') + after;
-    });
+    }));
 }
 
 /** Decode UTF-8 across arbitrary network boundaries and release/cancel on exit. */
