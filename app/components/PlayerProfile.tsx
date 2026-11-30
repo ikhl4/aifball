@@ -200,18 +200,18 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   const showSeason = view === 'season' || (view === null && !showCareer);
   const surface = isDark ? 'bg-[#183b2b] border-emerald-700/40 text-white' : 'bg-[#f0f7f2] border-emerald-800/15 text-[#153c29]';
   const metric = (label: string, value: string | number | undefined) => (
-    <div key={label} className={`min-w-0 rounded-xl border px-1.5 py-2 sm:p-3 text-center ${surface}`}>
-      <dd className="text-base sm:text-xl font-extrabold tabular-nums">{value ?? '—'}</dd>
-      <dt className="mt-1 text-[10px] sm:text-[11px] leading-4 sm:leading-5 opacity-80 break-words">{label}</dt>
+    <div key={label} className={`min-w-0 rounded-xl border px-1 py-1 sm:p-3 text-center ${surface}`}>
+      <dd className="text-sm sm:text-xl font-extrabold tabular-nums">{value ?? '—'}</dd>
+      <dt className="text-[10px] sm:text-[11px] leading-3 sm:leading-5 opacity-80 break-words">{label}</dt>
     </div>
   );
   return (
-    <section dir="rtl" className="w-full min-w-0 max-w-full overflow-hidden space-y-3 sm:space-y-4 text-inherit">
-      <div className="flex items-center gap-3 sm:gap-4 rounded-2xl border border-emerald-700/20 bg-emerald-800/5 p-2.5 sm:p-3">
+    <section dir="rtl" className="w-full min-w-0 max-w-full overflow-hidden space-y-2 sm:space-y-4 text-inherit">
+      <div className="flex items-center gap-3 sm:gap-4 rounded-2xl border border-emerald-700/20 bg-emerald-800/5 p-1.5 sm:p-3">
         {visiblePhoto ? (
           <img src={visiblePhoto} alt={`صورة ${playerName}`} loading="lazy" referrerPolicy="no-referrer"
             onError={() => setFailedPhoto(photo)}
-            className="h-24 w-20 sm:h-36 sm:w-28 shrink-0 rounded-xl bg-black/10 object-cover object-top" />
+            className="h-16 w-14 sm:h-36 sm:w-28 shrink-0 rounded-xl bg-black/10 object-cover object-top" />
         ) : null}
         <div className="min-w-0 flex-1">
           <h2 className="text-base sm:text-xl font-extrabold leading-snug break-words">{fetched?.arabicName || playerName}</h2>
@@ -230,8 +230,8 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
       )}
 
       <div className="flex gap-1.5 rounded-xl border border-emerald-700/20 p-1" role="group" aria-label="نطاق إحصائيات اللاعب">
-        <button type="button" aria-pressed={showCareer} onClick={() => setView('career')} className={`flex-1 rounded-lg px-2 py-2 text-xs sm:text-sm font-bold ${showCareer ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>كل المواسم</button>
-        <button type="button" aria-pressed={showSeason} onClick={() => setView('season')} className={`flex-1 rounded-lg px-2 py-2 text-xs sm:text-sm font-bold ${showSeason ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>أرقام الموسم</button>
+        <button type="button" aria-pressed={showCareer} onClick={() => setView('career')} className={`flex-1 rounded-lg px-2 py-1.5 sm:py-2 text-xs sm:text-sm font-bold ${showCareer ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>كل المواسم</button>
+        <button type="button" aria-pressed={showSeason} onClick={() => setView('season')} className={`flex-1 rounded-lg px-2 py-1.5 sm:py-2 text-xs sm:text-sm font-bold ${showSeason ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>أرقام الموسم</button>
       </div>
       {showCareer && (
         <div className="space-y-2">
@@ -248,7 +248,7 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-bold">إحصائيات موسم <bdi dir="ltr" className="inline-block">{season}</bdi></h3>
             <label className="flex items-center gap-2 text-xs">الموسم
-              <select disabled={available.length < 2} className="max-w-32 rounded-lg border border-gray-500 bg-transparent p-2" value={season}
+              <select disabled={available.length < 2} className="max-w-28 rounded-lg border border-gray-500 bg-transparent p-1 sm:p-2" value={season}
                 onChange={event => setSelection(event.target.value)}>
                 {(available.length ? available : [season]).map(value => <option className="text-gray-900" key={value} value={value}>{value}</option>)}
               </select>

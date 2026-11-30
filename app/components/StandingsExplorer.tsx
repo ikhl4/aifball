@@ -37,12 +37,12 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
     return () => controller.abort();
   }, [league, tab, otherSports]);
   return (
-    <div className="p-2 sm:p-5 space-y-3" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="p-2 sm:p-5 space-y-2 sm:space-y-3" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div role="group" aria-label={t('نوع الرياضة','Sport')} className="grid grid-cols-2 gap-2">
         <button type="button" aria-pressed={!otherSports} onClick={()=>setOtherSports(false)}
-          className={`rounded-xl border px-2 py-2.5 text-xs font-bold sm:text-sm ${!otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('⚽ كرة القدم','⚽ Football')}</button>
+          className={`rounded-xl border px-2 py-1.5 sm:py-2.5 text-xs font-bold sm:text-sm ${!otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('⚽ كرة القدم','⚽ Football')}</button>
         <button type="button" aria-pressed={otherSports} onClick={()=>setOtherSports(true)}
-          className={`rounded-xl border px-2 py-2.5 text-xs font-bold sm:text-sm ${otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('🏀 الرياضات الأخرى','🏀 Other sports')}</button>
+          className={`rounded-xl border px-2 py-1.5 sm:py-2.5 text-xs font-bold sm:text-sm ${otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('🏀 الرياضات الأخرى','🏀 Other sports')}</button>
       </div>
       {otherSports ? <OtherSportsRankings language={language}/> : <>
       <div role="tablist" aria-label={t('إحصائيات كرة القدم','Football statistics')} className="grid grid-cols-3 gap-1.5">
@@ -52,12 +52,12 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
           ['assists','صناع اللعب','Top assists']
         ] as const).map(([id,ar,en]) =>
           <button key={id} role="tab" type="button" aria-selected={tab===id} onClick={()=>{setTab(id);setShowAll(false);}}
-            className={`min-h-10 rounded-lg border px-1 py-2 text-xs font-bold ${tab===id?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t(ar,en)}</button>)}
+            className={`min-h-8 sm:min-h-10 rounded-lg border px-1 py-1 sm:py-2 text-xs font-bold ${tab===id?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t(ar,en)}</button>)}
       </div>
       <label className="block text-sm font-bold">
         {t('اختر البطولة', 'Choose a competition')}
         <select value={league} onChange={event => setLeague(event.target.value)}
-          className={`mt-2 block w-full p-3 rounded-xl border ${isDark ? 'bg-[#1a1c1e] text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'}`}>
+          className={`mt-1 block w-full p-2 sm:p-3 rounded-xl border ${isDark ? 'bg-[#1a1c1e] text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'}`}>
           {(['club', 'national'] as const).map(kind => (
             <optgroup key={kind} label={kind === 'club' ? t('بطولات الأندية', 'Club competitions') : t('بطولات المنتخبات', 'International competitions')}>
               {Object.entries(COMPETITIONS).filter(([, competition]) => competition.kind === kind).map(([code, competition]) => (
