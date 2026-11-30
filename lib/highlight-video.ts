@@ -418,27 +418,6 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
         }
       }
     }
-    // No broadcaster feed match: search BOTH clubs, including clubs unknown to the static list.
-    // Discovery queries run concurrently; a result must have a verified club identity and date.
-    const clubQueries=[...new Set([match.home,match.away].map(team=>team+' '+[match.home,match.away].join(' ')+' highlights official'))];
-    const clubSearch=async(query:string):Promise<HighlightVideo|null>=>{
-      const data=pageJson(await html('https://www.youtube.com/results?search_query='+encodeURIComponent(query),c.signal,fetcher),'ytInitialData');
-      const entries=youtubeSearchEntries(data).filter(e=>matchesTeams(e.title,match)&&searchDateMatches(e.published,match.date)&&/^UC[\w-]{22}$/.test(e.channelId)).slice(0,8);
-      for(const e of entries){
-        try{
-          const page=pageJson(await html('https://www.youtube.com/channel/'+e.channelId+'/videos',c.signal,fetcher),'ytInitialData');
-          const club=verifiedFixtureClub(page,e.channelId,match);
-          if(!club)continue;
-          // The channel's verified identity, search video ID, title and upload date are corroborated.
-          return {id:e.id,url:'https://www.youtube.com/watch?v='+e.id,title:e.title,channel:club,publishedAt:'',embeddable:false};
-        }catch{}
-      }
-      return null;
-    };
-    const fallback=await Promise.allSettled([...fixtureHandles(match).map(publisherFeed),...clubQueries.map(clubSearch)]);
-    for(const item of fallback)if(item.status==='fulfilled'&&item.value){
-      diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
-    }
     const candidateId = youtubeVideoId(candidate);
     if (candidateId) diagnostics.result = 'candidate_supplied';
     if (candidateId) { try { return { status: 'found', video: await check(candidateId) }; } catch { /* Try the official channel instead of declaring absence. */ } }
@@ -484,6 +463,27 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
         }
       } catch (err) { failed = true; diagnostics.ddgErrors++; const kind = err instanceof Error ? err.message : 'UNKNOWN';
         if (!diagnostics.ddgErrorKinds.includes(kind)) diagnostics.ddgErrorKinds.push(kind.slice(0, 40)); }
+    }
+    // No broadcaster feed match: search BOTH clubs, including clubs unknown to the static list.
+    // Discovery queries run concurrently; a result must have a verified club identity and date.
+    const clubQueries=[...new Set([match.home,match.away].map(team=>team+' '+[match.home,match.away].join(' ')+' highlights official'))];
+    const clubSearch=async(query:string):Promise<HighlightVideo|null>=>{
+      const data=pageJson(await html('https://www.youtube.com/results?search_query='+encodeURIComponent(query),c.signal,fetcher),'ytInitialData');
+      const entries=youtubeSearchEntries(data).filter(e=>matchesTeams(e.title,match)&&searchDateMatches(e.published,match.date)&&/^UC[\w-]{22}$/.test(e.channelId)).slice(0,8);
+      for(const e of entries){
+        try{
+          const page=pageJson(await html('https://www.youtube.com/channel/'+e.channelId+'/videos',c.signal,fetcher),'ytInitialData');
+          const club=verifiedFixtureClub(page,e.channelId,match);
+          if(!club)continue;
+          // The channel's verified identity, search video ID, title and upload date are corroborated.
+          return {id:e.id,url:'https://www.youtube.com/watch?v='+e.id,title:e.title,channel:club,publishedAt:'',embeddable:false};
+        }catch{}
+      }
+      return null;
+    };
+    const fallback=await Promise.allSettled([...fixtureHandles(match).map(publisherFeed),...clubQueries.map(clubSearch)]);
+    for(const item of fallback)if(item.status==='fulfilled'&&item.value){
+      diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
     }
     // Discover verified publishers in YouTube search, then scan official uploads.
     for (const query of [...new Set(queries.map(q => q.replace('site:youtube.com/watch ', '')))]) {
