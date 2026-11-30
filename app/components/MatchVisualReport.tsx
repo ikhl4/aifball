@@ -111,27 +111,27 @@ export default function MatchVisualReport({ data, isDark = true, shotsOnly = fal
   ].filter((m): m is Metric => !!m);
 
   return <section dir="rtl" aria-label="تقرير فوتبلاي المرئي" className={`my-5 w-full overflow-hidden rounded-3xl border font-thmanyah ${surface}`}>
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-600/20 p-4 sm:p-5">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-600/20 p-2 sm:p-5">
       <div><h3 className="text-base font-bold">فوتبلاي · تقرير المباراة</h3><p className={`mt-1 text-xs ${subtle}`}>{data.context}</p></div>
       {(data.demo || showAttribution) && <span className={`rounded-lg px-2 py-1 text-xs ${panel}`}>{data.demo ? 'معاينة ببيانات افتراضية' : data.source}</span>}
     </header>
-    <div className="p-4 sm:p-5">
+    <div className="p-2 sm:p-5">
       {!shotsOnly && <div className="grid grid-cols-2 gap-2 py-4 text-center">
         {(['home','away'] as const).map(side => <div key={side} className="min-w-0">
           <b className="break-words text-sm sm:text-lg">{matchNameInArabic(data[side])}</b>
-          <bdi className="block text-2xl font-bold tabular-nums">{matchNumberInArabic(side === 'home' ? data.homeScore : data.awayScore)}</bdi>
+          <bdi className="block text-lg sm:text-2xl font-bold tabular-nums">{matchNumberInArabic(side === 'home' ? data.homeScore : data.awayScore)}</bdi>
         </div>)}
       </div>}
       {data.demo && <p className={`mb-4 text-center text-xs ${subtle}`}>مواجهة افتراضية لعرض التصميم والتفاعل</p>}
       <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
-        {summaries.map(m => <div key={m.key} className={`rounded-2xl p-3 text-center ${panel}`}>
+        {summaries.map(m => <div key={m.key} className={`rounded-xl sm:rounded-2xl p-1.5 sm:p-3 text-center ${panel}`}>
           <p className={`text-xs ${subtle}`}>{m.label}</p><b dir="ltr" className="mt-2 block whitespace-nowrap text-sm tabular-nums sm:text-lg">{matchNumberInArabic(format(m.home))}{m.percent && m.home !== null ? '٪' : ''} — {matchNumberInArabic(format(m.away))}{m.percent && m.away !== null ? '٪' : ''}</b>
         </div>)}
       </div>
       {!shotsOnly && <div role="tablist" aria-label="أقسام التقرير المرئي" className="my-5 flex flex-wrap gap-2">
         {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`${id}-${key}`} aria-controls={`${id}-panel`} aria-selected={tab === key} className={`${button} ${tab === key ? selectedButton : neutralButton}`} onClick={() => { setTab(key); setSelected(null); }}>{label}</button>)}
       </div>}
-      <div role={shotsOnly ? undefined : 'tabpanel'} id={`${id}-panel`} aria-labelledby={shotsOnly ? undefined : `${id}-${tab}`} className={`rounded-2xl p-3 sm:p-4 ${panel}`}>
+      <div role={shotsOnly ? undefined : 'tabpanel'} id={`${id}-panel`} aria-labelledby={shotsOnly ? undefined : `${id}-${tab}`} className={`rounded-xl sm:rounded-2xl p-2 sm:p-4 ${panel}`}>
         {tab !== 'metrics' && !singleTeam && <div role="group" aria-label="الفريق المعروض" className="mb-4 flex flex-wrap gap-2">
           {(['home', 'away'] as const).map(s => <button key={s} type="button" aria-pressed={side === s} className={`${button} ${side === s ? selectedButton : neutralButton}`} onClick={() => { setSide(s); setSelected(null); }}>{data[s]}</button>)}
         </div>}
@@ -178,7 +178,7 @@ export default function MatchVisualReport({ data, isDark = true, shotsOnly = fal
           {metrics.map(m => {
             const total = m.home !== null && m.away !== null && m.home >= 0 && m.away >= 0 ? m.home + m.away : 0;
             return <div key={m.key} className="border-b border-emerald-600/15 py-4 last:border-0">
-              <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-sm"><b dir="ltr" className="tabular-nums">{matchNumberInArabic(format(m.home))}{m.percent && m.home !== null ? '٪' : ''}</b><span className="text-center text-xs">{m.label}</span><b dir="ltr" className="tabular-nums">{matchNumberInArabic(format(m.away))}{m.percent && m.away !== null ? '٪' : ''}</b></div>
+              <div className="grid grid-cols-[auto_1fr_auto] items-center gap-1.5 sm:gap-3 text-xs sm:text-sm"><b dir="ltr" className="tabular-nums">{matchNumberInArabic(format(m.home))}{m.percent && m.home !== null ? '٪' : ''}</b><span className="text-center text-xs">{m.label}</span><b dir="ltr" className="tabular-nums">{matchNumberInArabic(format(m.away))}{m.percent && m.away !== null ? '٪' : ''}</b></div>
               {total > 0 && <div className="mt-3 flex h-1.5 gap-1 overflow-hidden rounded-full" aria-hidden="true"><span style={{ width: `${m.home! / total * 100}%`, background: green }} /><span style={{ width: `${m.away! / total * 100}%`, background: orange }} /></div>}
             </div>;
           })}
