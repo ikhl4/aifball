@@ -5,7 +5,7 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
-import { playerLookupSeed } from '../lib/chat-intent';
+import { playerPromptIntent } from '../lib/chat-intent';
 
 import { consumeChatStream, createChatAnswer, normalizePlayerMarkup } from '../lib/chat-stream';
 
@@ -973,6 +973,7 @@ export default function FootPlayChat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const sessionsRef = useRef<ChatSession[]>([]);
   const activeRequest = useRef<AbortController | null>(null);
+  const stoppedRequests = useRef(new WeakSet<AbortController>());
   const activeRequestSession = useRef<string | null>(null);
   // A server job survives iOS suspension; its identifier survives a full reload.
   const durableJobRef = useRef<PendingChatJob | null>(null);
@@ -1125,7 +1126,7 @@ export default function FootPlayChat() {
       const result:Message[]=[...pre,assistant];
       setMessages(result);saveSession(id,conversationId,result);
     }catch{
-      if(activeRequestSession.current!==id)return;
+      if(activeRequestSession.current!==id || stoppedRequests.current.has(controller))return;
       const result:Message[]=[...pre,{role:'assistant',content:language==='ar'?'تعذّر الاتصال بمحرك الفيديو حاليًا. جرّب البحث مجددًا.':'Highlight search is temporarily unavailable. Please retry.'}];
       setMessages(result);saveSession(id,conversationId,result);
     }finally{
@@ -1314,8 +1315,21 @@ export default function FootPlayChat() {
       setMessages(complete);saveSession(id,conversationId,complete);
     }finally{
       window.clearTimeout(timeout);
-      if(activeRequestSession.current===id){setLoading(false);setDirectHighlightLoading(false);activeRequest.current=null;activeRequestSession.current=null;}
+      if(activeRequest.current===controller){setLoading(false);setDirectHighlightLoading(false);activeRequest.current=null;activeRequestSession.current=null;}
     }
+  };
+
+  // Stop the visible request, retain its received answer, and prevent durable auto-resume.
+  const stopSearch = () => {
+    const controller=activeRequest.current;
+    if(!controller)return;
+    stoppedRequests.current.add(controller);
+    const pending=durableJobRef.current;
+    durableJobRef.current=null;
+    try { localStorage.removeItem(DURABLE_JOB_KEY); } catch {}
+    controller.abort();
+    setLoading(false);setDirectHighlightLoading(false);
+    setChatNotice(pending?t('تم إيقاف عرض البحث على هذا الجهاز؛ قد يستمر طلب الخادم.','Stopped displaying this search; the server job may still run.'):t('تم إيقاف البحث.','Search stopped.'));
   };
 
   const sendMessage = async (textToSend?: string) => {
@@ -1407,7 +1421,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const lookupSeed = playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const lookupSeed = ''; // Wait for the assistant to establish identity and active status.
     const initial: Message[] = [
       ...base,
       { role: 'assistant', content: lookupSeed, userQuery: query },
@@ -1444,7 +1458,7 @@ export default function FootPlayChat() {
     let renderFrame = 0;
     const paintAnswer = () => {
       renderFrame = 0;
-      if (activeRequestSession.current === id) setMessages(latest);
+      if (activeRequestSession.current === id && !stoppedRequests.current.has(controller)) setMessages(latest);
     };
     const update = (content: string, elapsed?: number) => {
       latest = [
@@ -1459,9 +1473,10 @@ export default function FootPlayChat() {
     try {
       // Signed-in text requests use the durable Render worker when configured.
       // If not configured, preserve the existing streaming Dify behavior.
-      if (user?.id && files.length === 0) {
+      if (user?.id && files.length === 0 && !playerPromptIntent(query, {conversationId}).playerCareer && !/اعتزال|اعتزل|معتزل|retired|retirement/i.test(query)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
+        if (stoppedRequests.current.has(controller)) { update(t('تم إيقاف البحث.','Search stopped.')); return; }
         if (durable.kind === 'started') {
           const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
           durableJobRef.current = pending;
@@ -1537,9 +1552,10 @@ export default function FootPlayChat() {
       if (lookupSeed) streamedAnswer.apply({ event: 'aifball_player_seed', answer: lookupSeed });
       let workflowStarted = false;
       await consumeChatStream(res.body, event => {
+        if(stoppedRequests.current.has(controller))return false;
         if (typeof event.conversation_id === 'string' && event.conversation_id) {
           conv = event.conversation_id;
-          if (activeRequestSession.current === id) setConversationId(conv);
+          if (activeRequestSession.current === id && !stoppedRequests.current.has(controller)) setConversationId(conv);
         }
         if (event.event === 'error' || (event.event === 'workflow_finished' &&
             (event.data as DataRecord | undefined)?.status === 'failed')) {
@@ -1562,6 +1578,7 @@ export default function FootPlayChat() {
         if (firstByteMs === null) firstByteMs = performance.now() - started;
       });
 
+      if(stoppedRequests.current.has(controller)){update(answer.trim() || t('تم إيقاف البحث.','Search stopped.'));return;}
       if (receivedAnswer && !responseDone) {
         update(`${answer}\n\n${t('انقطع الاتصال قبل اكتمال الرد.', 'The connection ended before the reply finished.')}`);
       }
@@ -1570,6 +1587,7 @@ export default function FootPlayChat() {
         update(t('لم يصل رد من المساعد. حاول مرة أخرى.', 'No reply was received. Try again.'));
       }
     } catch (error) {
+      if (stoppedRequests.current.has(controller)) { update(answer.trim() || t('تم إيقاف البحث.','Search stopped.')); return; }
       const aborted = controller.signal.aborted;
 
       const message = aborted
@@ -1593,7 +1611,7 @@ export default function FootPlayChat() {
       }
 
       if (renderFrame) window.cancelAnimationFrame(renderFrame);
-      if (!durableHandled) {
+      if (!durableHandled && (activeRequest.current === null || activeRequest.current === controller)) {
         if (activeRequestSession.current === id) {
           setMessages(latest);
           activeRequestSession.current = null;
@@ -2378,13 +2396,11 @@ export default function FootPlayChat() {
                     </svg>
 
                     <span className="font-bold text-xs sm:text-sm text-emerald-500">
-                      {loadingSeconds < 8 ? t('جاري بدء البحث', 'Starting the search') : loadingSeconds < 25 ? t('جاري جمع البيانات والتحقق من المصادر', 'Gathering data and checking sources') : t('جاري تجهيز الإجابة', 'Preparing the response')}... ({language === 'en' ? loadingSeconds + ' s' : formatSeconds(loadingSeconds)})
+                      {t('جارٍ إعداد الإجابة…','Preparing your answer…')}
                     </span>
                   </div>
 
-                  <p className="text-[11px] text-gray-500 mt-2">
-                    {t('جاري انتظار البيانات من خادم فوتبلاي', 'Waiting for AiFBall')}
-                  </p>
+
                 </div>
               </div>
             )}
@@ -2522,12 +2538,13 @@ export default function FootPlayChat() {
 
             <button
               type="button"
-              onClick={() => sendMessage()}
-              disabled={loading || (!input.trim() && !attachedFiles.length)}
+              onClick={() => loading ? stopSearch() : sendMessage()}
+              disabled={!loading && (!input.trim() && !attachedFiles.length)}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1D6B35] hover:bg-emerald-600 disabled:bg-emerald-950/30 disabled:text-emerald-700 flex items-center justify-center text-white flex-shrink-0"
-              aria-label={t('إرسال الرسالة', 'Send message')}
+              aria-label={loading?t('إيقاف البحث','Stop search'):t('إرسال الرسالة', 'Send message')}
+              title={loading?t('إيقاف البحث','Stop search'):t('إرسال الرسالة','Send message')}
             >
-              ➤
+              {loading?<span aria-hidden="true" className="h-3.5 w-3.5 rounded-sm bg-current"/>:'➤'}
             </button>
           </div>
 
