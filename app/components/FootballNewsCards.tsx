@@ -75,12 +75,12 @@ export default function FootballNewsCards({ category = 'general', isDark = true,
       {feed && <p className="text-xs opacity-75">{feed.provider === 'google_news_rss' ? 'عناوين منشورة خلال آخر 24 ساعة من ناشرين متعددين · Google News' : feed.provider === 'x' ? 'منشورات مؤرخة خلال آخر 72 ساعة · X' : 'نتائج بحث DuckDuckGo لا تتضمن تاريخ نشر موثقاً؛ لذلك لا نعرضها كأخبار حديثة.'}</p>}
       {feed && posts.length === 0 && <p className="text-xs opacity-75">لا توجد أخبار حديثة بتاريخ موثق من المصادر المتاحة حالياً. لن نعرض منشورات قديمة باعتبارها جديدة.</p>}
       {posts.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2 sm:gap-3 sm:grid-cols-2">
           {posts.map(post => {
             const validDate = post.publishedAt && !Number.isNaN(Date.parse(post.publishedAt));
             const date = validDate ? new Date(post.publishedAt!).toLocaleDateString('ar-SA', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric' }) : null;
             return (
-              <article key={post.id} className={`min-w-0 rounded-2xl border p-3 ${panel}`}>
+              <article key={post.id} className={`min-w-0 rounded-xl sm:rounded-2xl border p-2 sm:p-3 ${panel}`}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-bold" dir="ltr">@{post.author}</span>
                   <span className="text-[11px] opacity-65">{date || 'تاريخ غير متحقق'}</span>

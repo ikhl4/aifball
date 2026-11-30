@@ -126,7 +126,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
       : /CANCEL/i.test(event.status?.type?.name ?? '') ? t('ملغاة', 'Cancelled') : t('متوقفة أو غير مؤكدة', 'Interrupted or unconfirmed');
     return (
       <article key={event.id} className={`overflow-hidden ${box}`}>
-        <div className="grid grid-cols-[1fr_auto] items-start gap-2 p-3">
+        <div className="grid grid-cols-[1fr_auto] items-start gap-1.5 sm:gap-2 p-2 sm:p-3">
           <button type="button" aria-expanded={view === 'summary'} onClick={() => setExpanded(view === 'summary' ? undefined : { eventId: event.id, view: 'summary' })} className="min-w-0 space-y-2 text-start">
             <span className={state === 'live' ? 'inline-flex rounded-full bg-red-700 px-2 py-1 text-xs font-bold text-white' : 'block text-xs font-bold text-emerald-600'}>{timing}</span>
             {sides.map(({ team, score }) => team && (
@@ -160,7 +160,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-2 pt-4 sm:p-4">
+    <div className="mx-auto max-w-4xl space-y-2 sm:space-y-4 p-1 pt-2 sm:p-4">
       <div className="flex flex-wrap gap-2">
         {dateOptions.map(([id, label, english]) => <button type="button" key={id} className={chip(date === id)} aria-pressed={date === id} onClick={() => {
           if (id === date) return;

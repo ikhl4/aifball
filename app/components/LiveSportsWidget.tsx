@@ -78,7 +78,7 @@ export default function LiveSportsWidget({ league = 'ksa.1', isDark = true, date
 
       {error && <p role="alert" className="px-4 pt-3 text-xs text-amber-600">تعذّر التحديث؛ النتائج المعروضة من آخر جلب ناجح. ستتم إعادة المحاولة تلقائياً.</p>}
       <p className="px-4 pt-3 text-xs text-gray-500">المواعيد بتوقيت الرياض · تحديث تلقائي كل دقيقة</p>
-      <div className="p-4 space-y-3">
+      <div className="p-2 sm:p-4 space-y-2 sm:space-y-3">
         {matches.map((event: any) => {
           const competition = event.competitions?.[0];
           if (!competition || !Array.isArray(competition.competitors)) return null;
@@ -90,13 +90,13 @@ export default function LiveSportsWidget({ league = 'ksa.1', isDark = true, date
           const isFinished = status?.state === 'post';
 
           return (
-            <div key={event.id} className={`rounded-2xl p-3 sm:p-4 border transition-colors ${isDark ? 'bg-[#0f1420] border-white/10 hover:border-emerald-500/30' : 'bg-gray-50 border-gray-200 hover:border-emerald-200'}`}>
+            <div key={event.id} className={`rounded-xl sm:rounded-2xl p-2 sm:p-4 border transition-colors ${isDark ? 'bg-[#0f1420] border-white/10 hover:border-emerald-500/30' : 'bg-gray-50 border-gray-200 hover:border-emerald-200'}`}>
               {!isLive && !isFinished && event.date && (
                 <p className="text-xs text-emerald-600 mb-2">{Number.isNaN(new Date(event.date).getTime()) ? 'الموعد غير متاح' : new Intl.DateTimeFormat('ar-SA', {
                   hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh',
                 }).format(new Date(event.date))}</p>
               )}
-              <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-3 mb-1.5 sm:mb-3">
                 <span className={`text-[11px] truncate ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{event.name}</span>
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
                   isLive
@@ -113,7 +113,7 @@ export default function LiveSportsWidget({ league = 'ksa.1', isDark = true, date
                   <span className={`text-xs sm:text-sm font-bold truncate max-w-full ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>{homeTeam.team.shortDisplayName}</span>
                 </div>
 
-                <div className="flex flex-col items-center justify-center min-w-[68px]">
+                <div className="flex flex-col items-center justify-center min-w-[48px] sm:min-w-[68px]">
                   <span className={`text-xl sm:text-2xl tabular-nums font-extrabold px-3 py-2 rounded-xl ${isDark ? 'text-white bg-emerald-900/30' : 'text-gray-800 bg-gray-200'}`}>
                     {!isLive && !isFinished ? '—' : `${homeTeam.score ?? '—'} - ${awayTeam.score ?? '—'}`}
                   </span>

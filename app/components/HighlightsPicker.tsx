@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { footballLeagues, type FootballBoard, type FootballEvent } from '../../lib/football-scoreboard';
 import { footballNameInArabic } from '../../lib/football-names-ar';
+import FootballTeamBadge from './FootballTeamBadge';
 import type { AppLanguage } from '../../lib/app-language';
 
 type Match = { id: string; code: string; date: string; names: string[]; englishNames: string[]; score: string; logos: (string|null)[]; status: 'final'|'live'|'scheduled' };
@@ -11,6 +12,14 @@ const excludedFixture = /(?:^|[^a-z])israel(?:$|[^a-z])|إسرائيل|اسرا�
 const national = /Saudi Arabia|France|Spain|England|Portugal|Germany|Brazil|Argentina|Italy|Belgium|Netherlands|Croatia|Morocco|Türkiye|Turkey|Uruguay|Japan|South Korea|السعودية|فرنسا|اسبانيا|إنجلترا|البرتغال|ألمانيا|البرازيل|الأرجنتين|إيطاليا|بلجيكا|هولندا|كرواتيا|المغرب/i;
 const bigTeams = /Real Madrid|Barcelona|Man City|Manchester|Arsenal|Liverpool|Chelsea|Bayern|PSG|Paris Saint|Juventus|Inter Milan|AC Milan|Al Hilal|Al Nassr|Al Ittihad|Al Ahli|الهلال|النصر|الاتحاد|الأهلي/i;
 const importantLeagues:Record<string,number> = {'uefa.nations':145,'fifa.friendly':115,'fifa.world':155,'fifa.worldq.uefa':135,'fifa.worldq.afc':132,'uefa.champions':125,'afc.champions':110,'ksa.1':108,'eng.1':105,'esp.1':100,'ita.1':95,'ger.1':95,'fra.1':90,'uefa.europa':90,'uefa.europa.conf':85};
+// Presentation aliases only; keep provider names and fixture selection unchanged.
+const displayAliases: Record<string,string> = {'ac milan':'ميلان','newcastle united':'نيوكاسل يونايتد'};
+function displayArabicTeam(name:string):string {
+  const age=name.match(/\s+(?:U|Under[- ]?)(\d{2})$/i);
+  const base=age?name.slice(0,age.index).trim():name;
+  const label=displayAliases[base.toLowerCase()]||footballNameInArabic(base)||base;
+  return age?label+' تحت '+age[1]:label;
+}
 const dateKey=(d:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 function toMatches(data: FootballBoard, day: 'today'|'yesterday'): Match[] {
   const expected=dateKey(new Date(Date.now()+(day==='today'?0:-86400000)));
@@ -42,7 +51,7 @@ function toMatches(data: FootballBoard, day: 'today'|'yesterday'): Match[] {
       const logos=teams.map(t=>{
         const url=t?.team?.logo;
         if(!url)return null;
-        try {const parsed=new URL(url);return parsed.protocol==='https:' && /^(?:.+\\.)?(?:espncdn\\.com|espn\\.com)$/.test(parsed.hostname)?url:null;}
+        try {const parsed=new URL(url);return parsed.protocol==='https:' && ['espncdn.com','espn.com'].some(host=>parsed.hostname===host||parsed.hostname.endsWith('.'+host))?url:null;}
         catch{return null;}
       });
       result.push({id:e.id,code,date:e.date,names,englishNames,score,logos,status});
@@ -101,34 +110,34 @@ export default function HighlightsPicker({ language='ar', isDark=true, onRequest
     if(!value)return;
     onRequest(language==='ar'?'ملخص مباراة '+value:'Match highlights '+value);
   };
-  return <section dir={language==='ar'?'rtl':'ltr'} className="space-y-3 p-3 sm:p-4">
+  return <section dir={language==='ar'?'rtl':'ltr'} className="space-y-2 sm:space-y-3 p-2 sm:p-4">
     <p className="text-xs opacity-75">{t('اضغط على المباراة، وفوتبلاي يبحث عن ملخصها داخل المحادثة.','Tap a match and AiFBall will search for its highlights in chat.')}</p>
-    <div role="group" aria-label={t('اختر اليوم','Choose day')} className="grid grid-cols-2 gap-2">
+    <div role="group" aria-label={t('اختر اليوم','Choose day')} className="grid grid-cols-2 gap-1 sm:gap-2">
       {(['today','yesterday'] as const).map(value=><button type="button" key={value} onClick={()=>{setDay(value);setShowAll(false);}}
-        aria-pressed={day===value} className={`rounded-xl border px-3 py-2.5 text-sm font-bold ${day===value?'border-emerald-600 bg-emerald-700 text-white':isDark?'border-emerald-600/40 text-white':'border-emerald-700/20 text-emerald-900'}`}>
+        aria-pressed={day===value} className={`rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2.5 text-xs sm:text-sm font-bold ${day===value?'border-emerald-600 bg-emerald-700 text-white':isDark?'border-emerald-600/40 text-white':'border-emerald-700/20 text-emerald-900'}`}>
         {value==='today'?t('مباريات اليوم','Today’s matches'):t('ملخصات أمس','Yesterday’s highlights')}
       </button>)}
     </div>
     {pending&&<p role="status" className="py-3 text-sm">{t('جارٍ جلب المباريات…','Loading fixtures…')}</p>}
     {error&&<p role="alert" className="py-3 text-sm">{t('تعذر جلب المباريات حاليًا، يمكنك طلب مباراة بالاسم أدناه.','Fixtures unavailable; search for a match below.')}</p>}
     {!pending&&!error&&!sorted.length&&<p className="py-3 text-sm">{t('لا توجد مباريات مؤكدة لهذا اليوم ضمن التغطية.','No verified matches for this day in the current coverage.')}</p>}
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-1 sm:gap-2 sm:grid-cols-2">
       {chosen.map(m=>{
         const league=competitions.get(m.code);
-        const name=(language==='ar'?m.names:m.englishNames).join(' × ');
+        const name=(language==='ar'?m.englishNames.map(displayArabicTeam):m.englishNames).join(' × ');
         return <button type="button" key={m.id+'-'+m.code} disabled={disabled} onClick={()=>send(m)}
-          className={`min-w-0 rounded-xl border p-3 text-start disabled:opacity-50 ${isDark?'border-emerald-500/25 bg-emerald-950/45 text-white hover:bg-emerald-900/40':'border-emerald-600/20 bg-white text-slate-900 hover:bg-emerald-50'}`}>
+          className={`min-w-0 rounded-lg sm:rounded-xl border px-2 py-1 sm:p-3 text-start disabled:opacity-50 ${isDark?'border-emerald-500/25 bg-emerald-950/45 text-white hover:bg-emerald-900/40':'border-emerald-600/20 bg-white text-slate-900 hover:bg-emerald-50'}`}>
           <div className="flex items-center justify-between gap-2 text-[11px] opacity-65"><span className="truncate">{language==='ar'?league?.ar||m.code:league?.en||m.code}</span><span className="shrink-0">{m.status==='final'?t('انتهت','FT'):m.status==='live'?t('مباشر','Live'):new Intl.DateTimeFormat(language==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit'}).format(new Date(m.date))}</span></div>
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="mt-0.5 sm:mt-1.5 flex items-center justify-between gap-1 sm:gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
               <span className="flex shrink-0 items-center gap-1">
-                {m.logos.map((logo,i)=>logo?<img key={i} src={logo} alt={m.names[i]} loading="lazy" className="h-7 w-7 rounded-full object-contain" referrerPolicy="no-referrer"/>:<span key={i} aria-label={m.names[i]} className="flex h-7 w-7 items-center justify-center rounded-full border border-emerald-600/20 text-[9px] font-bold">{m.names[i]?.slice(0,1)}</span>)}
+                {m.logos.map((logo,i)=><FootballTeamBadge key={i} name={m.englishNames[i]} logo={logo} size={20}/>)} 
               </span>
-              <bdi dir="auto" className="min-w-0 flex-1 text-sm font-bold leading-5">{name}</bdi>
+              <bdi dir="auto" className="min-w-0 flex-1 text-xs sm:text-sm font-bold leading-4 sm:leading-5 break-words">{name}</bdi>
             </div>
-            {m.score&&<bdi dir="ltr" className="shrink-0 text-sm font-bold tabular-nums">{m.score}</bdi>}
+            {m.score&&<bdi dir="ltr" className="shrink-0 text-xs sm:text-sm font-bold tabular-nums">{m.score}</bdi>}
           </div>
-          <div className="mt-2 text-xs font-bold text-emerald-500">{m.status==='final'?t('▶ ابحث عن الملخص','▶ Search highlights'):t('▶ تفاصيل المباراة والملخص بعد انتهائها','▶ Match details; highlights after FT')}</div>
+          <div className="mt-0.5 sm:mt-2 text-[10px] sm:text-xs font-bold text-emerald-500">{m.status==='final'?t('▶ الملخص','▶ Search highlights'):t('▶ تفاصيل المباراة','▶ Match details; highlights after FT')}</div>
         </button>;
       })}
     </div>

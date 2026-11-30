@@ -4,7 +4,7 @@ import type { PosterMatch } from '../../lib/match-card-data';
 function Team({ team }: { team: PosterMatch['home'] }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [team.logo]);
-  return <div className="flex-1 min-w-0 flex flex-col items-center gap-3 text-center">
+  return <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 sm:gap-3 text-center">
     <div className="w-20 h-20 sm:w-28 sm:h-28 flex items-center justify-center rounded-3xl bg-white/10 border border-white/10">
       {team.logo && !failed ? <img src={team.logo} alt={`شعار ${team.name}`} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="w-[85%] h-[85%] object-contain" /> : <span className="text-3xl font-black">{team.name.slice(0,2)}</span>}
     </div>
@@ -39,8 +39,8 @@ export default function MatchPoster({ query }: { query: string }) {
         </div>
         <div className="flex items-start gap-2 sm:gap-4 justify-between">
           <Team team={match.home} />
-          <div className="shrink-0 pt-9 sm:pt-12 min-w-[82px] text-center">
-            {match.score ? <div dir="ltr" className="text-3xl sm:text-4xl font-black tabular-nums whitespace-nowrap">{match.score.home} - {match.score.away}</div> : <div className="text-3xl font-black tracking-widest text-emerald-300">VS</div>}
+          <div className="shrink-0 pt-5 sm:pt-12 min-w-[54px] sm:min-w-[82px] text-center">
+            {match.score ? <div dir="ltr" className="text-xl sm:text-4xl font-black tabular-nums whitespace-nowrap">{match.score.home} - {match.score.away}</div> : <div className="text-xl sm:text-3xl font-black tracking-widest text-emerald-300">VS</div>}
           </div>
           <Team team={match.away} />
         </div>

@@ -51,7 +51,7 @@ export default function OtherSportsRankings({language='ar'}:{language?:AppLangua
       {status==='loading'&&<p role="status" className="p-4 text-sm">{tr('جارٍ جلب التصنيف من المصدر…','Loading rankings…')}</p>}
       {status==='unavailable'&&<p role="status" className="p-4 text-sm">{tr('التصنيف غير متاح من المصدر حاليًا. لا نعرض جداول تقديرية أو وهمية.','This ranking is currently unavailable from the provider. No fabricated data is shown.')}</p>}
       {status==='ready'&&ranking&&<>
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-700/10 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 bg-emerald-700/10 p-2 sm:p-3">
           <div><h4 className="font-bold">{tr(ranking.title, current.options.find(o=>o[0]===code)?.[2]||code)}</h4><p className="text-xs opacity-70">{tr('المصدر: ','Source: ')}{ranking.source} {ranking.season?'· '+ranking.season:''}</p></div>
           <span className="text-xs font-bold">{tr(ranking.metric,code==='ATP'||code==='WTA'||code.startsWith('F1_')?'Points':'W-L')}</span>
         </div>
