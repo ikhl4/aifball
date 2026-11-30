@@ -302,7 +302,7 @@ function MarkdownTable({
   return (
     <div
       dir={lang === 'en' ? 'ltr' : 'rtl'}
-      className={`my-4 w-full overflow-x-auto rounded-xl border custom-scrollbar ${
+      className={`my-2 sm:my-4 w-full max-w-full overflow-x-auto rounded-xl border custom-scrollbar ${
         isDark ? 'border-white/10' : 'border-gray-200'
       }`}
     >
@@ -316,7 +316,7 @@ function MarkdownTable({
             {header.map((cell, index) => (
               <th
                 key={index}
-                className="px-3 py-3 font-bold border-b border-emerald-500/20"
+                className="px-1.5 py-1.5 sm:px-3 sm:py-3 font-bold border-b border-emerald-500/20"
               >
                 <InlineText value={cell} isDark={isDark} />
               </th>
@@ -1978,7 +1978,7 @@ export default function FootPlayChat() {
       )}
 
       {/* المحتوى الرئيسي */}
-      <main className={`flex-1 overflow-y-auto px-4 sm:px-8 py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
+      <main className={`flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
         onTouchStart={e => { if (messages.length === 0 && !(e.target as Element).closest('[data-statistics-scroll]')) homeSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchEnd={e => {
           const start = homeSwipe.current;
@@ -2099,11 +2099,11 @@ export default function FootPlayChat() {
             <AnalyticsDashboard isDark={isDarkMode} />
           </div>
         )) : (
-          <div className="space-y-6 pb-4">
+          <div className="space-y-3 sm:space-y-6 pb-4">
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
-                <div key={index} className="flex items-start gap-4 w-full">
-                  <div className="flex-shrink-0 mt-1" aria-hidden="true">
+                <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
+                  <div className="flex-shrink-0 mt-1 max-sm:[&>*]:!w-6 max-sm:[&>*]:!h-6" aria-hidden="true">
                     {msg.role === 'assistant' ? (
                       <OriginalBrandLogo size="sm" />
                     ) : (
@@ -2121,7 +2121,7 @@ export default function FootPlayChat() {
                     {msg.role === 'user' ? (
                       <div
                         dir={detectLanguage(msg.content) === 'en' ? 'ltr' : 'rtl'}
-                        className={`w-full rounded-3xl border p-4 sm:p-5 text-sm sm:text-[15px] font-normal leading-relaxed break-words ${
+                        className={`w-full rounded-xl sm:rounded-3xl border p-2 sm:p-5 text-sm sm:text-[15px] font-normal leading-relaxed break-words ${
                           isDarkMode
                             ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
                             : 'bg-white border-emerald-500/70 text-black shadow-sm'
@@ -2167,7 +2167,7 @@ export default function FootPlayChat() {
                               ? 'ltr'
                               : 'rtl'
                           }
-                          className={`backdrop-blur-xl border rounded-3xl p-4 sm:p-5 shadow-sm text-sm sm:text-[15px] leading-relaxed break-words ${!isDarkMode ? 'aifball-day-reply ' : ''}${
+                          className={`backdrop-blur-xl border rounded-xl sm:rounded-3xl p-2 sm:p-5 shadow-sm text-sm sm:text-[15px] leading-relaxed break-words ${!isDarkMode ? 'aifball-day-reply ' : ''}${
                             isDarkMode
                               ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
                               : 'bg-white border-emerald-500/70 text-black shadow-sm'
@@ -2341,7 +2341,7 @@ export default function FootPlayChat() {
             )}
 
             {loading && !directHighlightLoading && (
-              <div className="flex items-start gap-4 w-full mt-4">
+              <div className="flex items-start gap-1.5 sm:gap-4 w-full mt-4">
                 <div className="flex-shrink-0 mt-1 block">
                   <OriginalBrandLogo size="sm" />
                 </div>
@@ -2542,7 +2542,7 @@ export default function FootPlayChat() {
       {showHighlightsPicker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4" onClick={() => setShowHighlightsPicker(false)}>
           <div role="dialog" aria-modal="true" aria-label={t('ملخصات المباريات', 'Match highlights')} onClick={e => e.stopPropagation()}
-            className={`w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-3xl border shadow-2xl ${isDarkMode?'border-emerald-600/40 bg-[#062116] text-white':'border-emerald-600/20 bg-white text-slate-900'}`}>
+            className={`w-full max-w-3xl max-h-[92dvh] sm:max-h-[88vh] overflow-y-auto rounded-xl sm:rounded-3xl border shadow-2xl ${isDarkMode?'border-emerald-600/40 bg-[#062116] text-white':'border-emerald-600/20 bg-white text-slate-900'}`}>
             <div className={`sticky top-0 z-10 flex items-center justify-between border-b px-4 py-3 ${isDarkMode?'border-emerald-600/30 bg-[#062116]':'border-gray-200 bg-white'}`}>
               <h2 className="text-base font-extrabold">🎬 {t('ملخصات المباريات', 'Match highlights')}</h2>
               <button type="button" aria-label={t('إغلاق', 'Close')} onClick={() => setShowHighlightsPicker(false)} className="rounded-full px-3 py-2 text-lg">×</button>
@@ -2557,8 +2557,8 @@ export default function FootPlayChat() {
       {showStandings && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm" onClick={() => setShowStandings(false)}>
           <div role="dialog" aria-modal="true" aria-label={t('جداول الترتيب العالمية', 'Global standings')} onClick={event => event.stopPropagation()}
-            className={`w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl border border-emerald-600/40' : 'bg-white border border-gray-200'}`}>
-            <div className={`sticky top-0 z-30 flex justify-between items-center p-4 border-b ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl border-emerald-600/40' : 'bg-white border-gray-200'}`}>
+            className={`w-full max-w-5xl max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto rounded-xl sm:rounded-3xl shadow-2xl ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl border border-emerald-600/40' : 'bg-white border border-gray-200'}`}>
+            <div className={`sticky top-0 z-30 flex justify-between items-center p-2 sm:p-4 border-b ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl border-emerald-600/40' : 'bg-white border-gray-200'}`}>
               <h2 className="font-bold">{t('جداول الترتيب العالمية', 'Global standings')}</h2>
               <button type="button" aria-label={t('إغلاق جداول الترتيب', 'Close standings')} onClick={() => setShowStandings(false)} className="w-8 h-8 rounded-full"><AppIcon name="close" size={18}/></button>
             </div>
