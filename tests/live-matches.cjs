@@ -99,7 +99,7 @@ function route(fetcher, now = '2026-12-31T22:30:00Z', query = 'league=ksa.1') {
   const module = { exports: {} };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   const code = ts.transpileModule(fs.readFileSync('app/api/espn/route.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
+  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('inflight-request') ? support('lib/inflight-request.ts') : id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
     fetch: fetcher, Date: Clock, Intl, URL, AbortController, AbortSignal, setTimeout, clearTimeout, console: { error() {} } });
   return date => module.exports.GET(new Request(`https://example.test/api/espn?${query}&date=${date}`));
 }
