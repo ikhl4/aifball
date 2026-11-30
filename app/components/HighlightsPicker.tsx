@@ -101,7 +101,7 @@ export default function HighlightsPicker({ language='ar', isDark=true, onRequest
     if(!value)return;
     onRequest(language==='ar'?'ملخص مباراة '+value:'Match highlights '+value);
   };
-  return <section dir={language==='ar'?'rtl':'ltr'} className="space-y-3 p-3 sm:p-4">
+  return <section dir={language==='ar'?'rtl':'ltr'} className="space-y-2 sm:space-y-3 p-2 sm:p-4">
     <p className="text-xs opacity-75">{t('اضغط على المباراة، وفوتبلاي يبحث عن ملخصها داخل المحادثة.','Tap a match and AiFBall will search for its highlights in chat.')}</p>
     <div role="group" aria-label={t('اختر اليوم','Choose day')} className="grid grid-cols-2 gap-2">
       {(['today','yesterday'] as const).map(value=><button type="button" key={value} onClick={()=>{setDay(value);setShowAll(false);}}
@@ -117,7 +117,7 @@ export default function HighlightsPicker({ language='ar', isDark=true, onRequest
         const league=competitions.get(m.code);
         const name=(language==='ar'?m.names:m.englishNames).join(' × ');
         return <button type="button" key={m.id+'-'+m.code} disabled={disabled} onClick={()=>send(m)}
-          className={`min-w-0 rounded-xl border p-3 text-start disabled:opacity-50 ${isDark?'border-emerald-500/25 bg-emerald-950/45 text-white hover:bg-emerald-900/40':'border-emerald-600/20 bg-white text-slate-900 hover:bg-emerald-50'}`}>
+          className={`min-w-0 rounded-xl border p-2 sm:p-3 text-start disabled:opacity-50 ${isDark?'border-emerald-500/25 bg-emerald-950/45 text-white hover:bg-emerald-900/40':'border-emerald-600/20 bg-white text-slate-900 hover:bg-emerald-50'}`}>
           <div className="flex items-center justify-between gap-2 text-[11px] opacity-65"><span className="truncate">{language==='ar'?league?.ar||m.code:league?.en||m.code}</span><span className="shrink-0">{m.status==='final'?t('انتهت','FT'):m.status==='live'?t('مباشر','Live'):new Intl.DateTimeFormat(language==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'numeric',minute:'2-digit'}).format(new Date(m.date))}</span></div>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2">
