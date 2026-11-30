@@ -247,6 +247,27 @@ export function youtubeSearchEntries(data: any): YoutubeSearchEntry[] {
   visit(data?.contents);
   return [...new Map(entries.map(v => [v.id, v])).values()];
 }
+/** Discover any fixture club using YouTube's verified channel badge and exact identity,
+ * not a guessed handle or an account merely calling itself official. */
+export function verifiedFixtureClub(data:any,channelId:string,match:HighlightMatch):string|null {
+ const meta=data?.metadata?.channelMetadataRenderer;
+ if(!meta||meta.externalId!==channelId||!/^UC[\w-]{22}$/.test(channelId))return null;
+ const name=String(meta.title||'');
+ const clean=(v:string)=>norm(v).replace(/^official /,'').replace(/ official$/,'').replace(/ (?:football club|fc|sc|afc)$/,'').trim();
+ const exact=[match.home,match.away].some(team=>teamAliases(team).some(alias=>clean(alias)===clean(name)));
+ if(!exact)return null;
+ // Only channel header verification, not badges belonging to featured channels/videos.
+ const header=data.header;
+ let verified=false;
+ const visit=(node:any):void=>{
+   if(!node||typeof node!=='object')return;
+   if(node.metadataBadgeRenderer?.style==='BADGE_STYLE_TYPE_VERIFIED'||node.badgeViewModel?.badgeStyle==='BADGE_STYLE_TYPE_VERIFIED')verified=true;
+   if(node.icon?.iconType==='CHECK_CIRCLE_THICK' && /verified/i.test(String(node.tooltip||'')))verified=true;
+   for(const [k,v] of Object.entries(node))if(!/videoRenderer|channelRenderer|shelfRenderer/.test(k))visit(v);
+ };
+ visit(header);
+ return verified?name:null;
+}
 export function searchDateMatches(published: string, matchDate: string, now = Date.now()): boolean {
   const played = Date.parse(matchDate + 'T00:00:00+03:00');
   if (!Number.isFinite(played)) return false;
@@ -386,9 +407,9 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     }
     // Broadcasters first; own club accounts are the next best source, not
     // generic reposts. Additional licensed official sports publishers last.
-    const stages=[[...new Set([...preferredHandles.slice(0,2), ...fixtureHandles(match), ...clubsInFixture.map(club=>club.handle), ...preferredHandles.slice(2,4)])],preferredHandles.slice(4),['daznfootball','foxsports']];
-    for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=5) {
-      const batch=stage.slice(offset,offset+5);
+    const stages=[[...preferredHandles,'daznfootball','foxsports']];
+    for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=stage.length) {
+      const batch=stage.slice(offset,offset+stage.length);
       const results=await Promise.allSettled(batch.map(publisherFeed));
       for(const item of results) {
         if(item.status==='fulfilled' && item.value) {
@@ -396,6 +417,27 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
           return {status:'found',video:item.value};
         }
       }
+    }
+    // No broadcaster feed match: search BOTH clubs, including clubs unknown to the static list.
+    // Discovery queries run concurrently; a result must have a verified club identity and date.
+    const clubQueries=[...new Set([match.home,match.away].map(team=>team+' '+[match.home,match.away].join(' ')+' highlights official'))];
+    const clubSearch=async(query:string):Promise<HighlightVideo|null>=>{
+      const data=pageJson(await html('https://www.youtube.com/results?search_query='+encodeURIComponent(query),c.signal,fetcher),'ytInitialData');
+      const entries=youtubeSearchEntries(data).filter(e=>matchesTeams(e.title,match)&&searchDateMatches(e.published,match.date)&&/^UC[\w-]{22}$/.test(e.channelId)).slice(0,8);
+      for(const e of entries){
+        try{
+          const page=pageJson(await html('https://www.youtube.com/channel/'+e.channelId+'/videos',c.signal,fetcher),'ytInitialData');
+          const club=verifiedFixtureClub(page,e.channelId,match);
+          if(!club)continue;
+          // The channel's verified identity, search video ID, title and upload date are corroborated.
+          return {id:e.id,url:'https://www.youtube.com/watch?v='+e.id,title:e.title,channel:club,publishedAt:'',embeddable:false};
+        }catch{}
+      }
+      return null;
+    };
+    const fallback=await Promise.allSettled([...fixtureHandles(match).map(publisherFeed),...clubQueries.map(clubSearch)]);
+    for(const item of fallback)if(item.status==='fulfilled'&&item.value){
+      diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
     }
     const candidateId = youtubeVideoId(candidate);
     if (candidateId) diagnostics.result = 'candidate_supplied';
