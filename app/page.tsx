@@ -1713,7 +1713,20 @@ export default function FootPlayChat() {
           : 'bg-white text-black'
       }`}
     >
-      {/* خطوط ملعب خفيفة مباشرة على الخلفية؛ بلا صورة أو إطار جانبي */}
+      {messages.length > 0 ? (
+        <div aria-hidden="true" className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{backgroundColor: isDarkMode ? '#022c22' : '#ffffff'}}>
+          <div className="absolute inset-0" style={{
+            backgroundImage: 'url("/A963E523-AC7A-40F2-9D9F-324F592CAC08.png")',
+            backgroundSize: '240px auto',
+            backgroundRepeat: 'repeat',
+            backgroundPosition: 'center top',
+            filter: isDarkMode ? 'invert(1)' : undefined,
+            mixBlendMode: isDarkMode ? 'screen' : 'multiply',
+            opacity: isDarkMode ? 0.15 : 0.32,
+          }} />
+        </div>
+      ) : (
+      <>
       <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <svg
           className="absolute inset-0 h-full w-full"
@@ -1729,6 +1742,8 @@ export default function FootPlayChat() {
           <path d="M132 290A63 63 0 0 0 258 290" />
         </svg>
       </div>
+      </>
+      )}
 
       <style jsx global>{`
         .aifball-day-reply h1, .aifball-day-reply h2, .aifball-day-reply h3,
