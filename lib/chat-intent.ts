@@ -1,4 +1,6 @@
 /** Conservative prompt selection; this is a hint, never a player identity lookup. */
+const retiredNames: Record<string,string> = {'رونالدينيو':'Ronaldinho Gaúcho','رونالدينو':'Ronaldinho Gaúcho','ronaldinho':'Ronaldinho Gaúcho','زيدان':'Zinedine Zidane','زين الدين زيدان':'Zinedine Zidane','zinedine zidane':'Zinedine Zidane','فرانك ريبيري':'Franck Ribéry','ريبيري':'Franck Ribéry','franck ribery':'Franck Ribéry','franck ribéry':'Franck Ribéry','خوان رومان ريكيلمي':'Juan Román Riquelme','juan roman riquelme':'Juan Román Riquelme','محمد نور':'Mohammed Noor','هيرنان كريسبو':'Hernán Crespo','ديفيد بيكهام':'David Beckham','فرانشيسكو توتي':'Francesco Totti'};
+export function retiredPersonHint(query:string):string|undefined {const key=query.normalize('NFKC').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/\s+/g,' ').trim();return Object.hasOwn(retiredNames,key)?retiredNames[key]:undefined;}
 const shortPlayerNames: Record<string, string> = {
   'سورلوث': 'Alexander Sørloth', 'سورلوت': 'Alexander Sørloth',
   'sorloth': 'Alexander Sørloth', 'sørloth': 'Alexander Sørloth',
@@ -32,8 +34,8 @@ export function playerPromptIntent(query: string, options: { conversationId?: st
   const club = /(?:ريال مدريد|بايرن ميونخ|كريستال بالاس|توتنهام|إشبيلية|اشبيلية|فالنسيا|كومو|نابولي|الاتحاد|الهلال|النصر|الأهلي|الاهلي|برشلونة|برشلونه|منتخب|نادي|\b(?:real madrid|bayern munich|crystal palace|tottenham|sevilla|valencia|como|napoli|barcelona|club|fc|united|city)\b)/i.test(q);
   // Bare names are inferred only at the start of a conversation; short followups
   // such as «كم عمره» retain their existing conversation context.
-  const bareName = !question && !club && (Boolean(playerNameSearchHint(q)) ||
-    (!options.conversationId && /^[\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+){1,3}$/u.test(q)));
+  const bareName = !question && !club && (Boolean(playerNameSearchHint(q) || retiredPersonHint(q)) ||
+    (/^[\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+){1,3}$/u.test(q) && (!options.conversationId || q.split(' ').length>=3)));
   const statistics = /^(?:أرقام|ارقام|إحصائيات|احصائيات|stats|statistics)(?:\s|$)/i.test(q);
   return { playerCareer: seasonProfile || explicit || (statistics && !club) || bareName, nameOnlyPlayer: bareName && !explicit && !statistics };
 }
