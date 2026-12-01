@@ -16,9 +16,9 @@ const thmanyah = localFont({
 
 export const metadata = {
   icons: {
-    icon: [{ url: '/aifball-icon-180.png', sizes: '64x64', type: 'image/png' }],
-    shortcut: '/aifball-icon-180.png',
-    apple: [{ url: '/aifball-icon-180.png', sizes: '64x64', type: 'image/png' }],
+    icon: [{ url: '/IMG_2388.jpeg', sizes: 'any', type: 'image/jpeg' }],
+    shortcut: '/IMG_2388.jpeg',
+    apple: [{ url: '/IMG_2388.jpeg', sizes: 'any', type: 'image/jpeg' }],
   },
   title: 'AiFBall - فوتبلاي',
   description: 'منصة فوتبلاي للذكاء الاصطناعي الرياضي',
