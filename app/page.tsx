@@ -219,6 +219,19 @@ function attrsOf(tag: string): Record<string, string> {
   return attrs;
 }
 
+const StreamingFadeContext = React.createContext(false);
+
+function FadeWords({ text }: { text: string }) {
+  const streaming = React.useContext(StreamingFadeContext);
+  // Keep existing word nodes stable as the current line grows.
+  const wasStreaming = useRef(streaming);
+  if (!streaming && !wasStreaming.current) return <SportIconText text={text}/>;
+  return <>{text.split(/(\s+)/u).map((word, index) =>
+    !word || /^\s+$/u.test(word) ? word :
+      <span key={index} className={streaming ? 'aifball-stream-word' : undefined}><SportIconText text={word}/></span>
+  )}</>;
+}
+
 function InlineText({ value, isDark }: { value: string; isDark: boolean }) {
   const pieces = value.split(
     /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>]+|\*\*[^*]+\*\*)/g
@@ -265,12 +278,12 @@ function InlineText({ value, isDark }: { value: string; isDark: boolean }) {
               key={index}
               className={isDark ? 'text-emerald-400' : 'text-emerald-700'}
             >
-              <SportIconText text={part.slice(2, -2)}/>
+              <FadeWords text={part.slice(2, -2)}/>
             </strong>
           );
         }
 
-        return <React.Fragment key={index}><SportIconText text={part}/></React.Fragment>;
+        return <React.Fragment key={index}><FadeWords text={part}/></React.Fragment>;
       })}
     </>
   );
@@ -285,6 +298,7 @@ function MarkdownTable({
   isDark: boolean;
   lang?: Language;
 }) {
+  const streaming = React.useContext(StreamingFadeContext);
   const cells = (line: string) =>
     line.trim()
       .replace(/^\|/, '')
@@ -307,13 +321,14 @@ function MarkdownTable({
         isDark ? 'border-white/10' : 'border-gray-200'
       }`}
     >
+      <StreamingFadeContext.Provider value={false}>
       <table
         className={`w-full min-w-max text-xs sm:text-sm border-collapse ${
           lang === 'en' ? 'text-left' : 'text-right'
         }`}
       >
         <thead>
-          <tr className={isDark ? 'bg-emerald-950/50' : 'bg-emerald-50'}>
+          <tr className={`${isDark ? 'bg-emerald-950/50' : 'bg-emerald-50'} ${streaming ? 'aifball-stream-row' : ''}`}>
             {header.map((cell, index) => (
               <th
                 key={index}
@@ -328,11 +343,7 @@ function MarkdownTable({
           {data.map((row, index) => (
             <tr
               key={index}
-              className={
-                isDark
-                  ? 'odd:bg-white/[0.025] border-b border-white/5'
-                  : 'odd:bg-gray-50 border-b border-gray-100'
-              }
+              className={`${isDark ? 'odd:bg-white/[0.025] border-b border-white/5' : 'odd:bg-gray-50 border-b border-gray-100'} ${streaming ? 'aifball-stream-row' : ''}`}
             >
               {header.map((_, cellIndex) => (
                 <td key={cellIndex} className="px-3 py-2.5">
@@ -343,6 +354,7 @@ function MarkdownTable({
           ))}
         </tbody>
       </table>
+      </StreamingFadeContext.Provider>
     </div>
   );
 }
@@ -2128,6 +2140,7 @@ export default function FootPlayChat() {
           </div>
         )) : (
           <div className="space-y-3 sm:space-y-6 pb-4">
+            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 450ms ease-in-out both; } .aifball-stream-row { animation: aifball-word-enter 550ms ease-in-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
                 <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
@@ -2201,6 +2214,7 @@ export default function FootPlayChat() {
                               : 'bg-white border-emerald-500/70 text-black shadow-sm'
                           }`}
                         >
+                          <StreamingFadeContext.Provider value={loading && index === messages.length - 1}>
                           {renderFormattedText(
                             msg.content,
                             isDarkMode,
@@ -2208,6 +2222,7 @@ export default function FootPlayChat() {
                             msg.userQuery,
                             loading && index === messages.length - 1
                           )}
+                          </StreamingFadeContext.Provider>
                           {msg.highlightVideo && <ChatVideoCard url={msg.highlightVideo.url} title={msg.highlightVideo.title} channel={msg.highlightVideo.channel} canEmbed={msg.highlightVideo.canEmbed} isDark={isDarkMode} />}
                           {!(loading && index === messages.length - 1) &&
                             /(?:آخر|اخر|أبرز|ابرز|جديد|عاجل|اخبار|أخبار|مستجدات|شائعات|انتقالات|صفقات|news|transfers)/i.test(msg.userQuery || '') && (
