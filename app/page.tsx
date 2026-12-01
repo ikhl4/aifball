@@ -42,6 +42,7 @@ import DocumentaryVideo from './components/DocumentaryVideo';
 import { MatchVisualDemo } from './components/MatchVisualReport';
 import PlayerComparison from './components/PlayerComparison';
 import PlayerProfile from './components/PlayerProfile';
+import RetiredCareerCard from './components/RetiredCareerCard';
 import TacticalLesson from './components/TacticalLesson';
 import TrainingDrillWidget from './components/TrainingDrillWidget';
 import AnalysisStory from './components/AnalysisStory';
@@ -596,6 +597,10 @@ function renderFormattedText(
         continue;
       }
 
+      if (name === 'aifball-career') {
+        elements.push(<RetiredCareerCard key={i} attrs={attrs} language={defaultLanguage} isDark={isDark}/>);
+        continue;
+      }
       if (name === 'aifball-player') {
         const playerName = attrs.name || attrs.player;
         if (playerName) {
@@ -2187,11 +2192,7 @@ export default function FootPlayChat() {
                               ? 'ltr'
                               : 'rtl'
                           }
-                          className={`backdrop-blur-xl border rounded-xl sm:rounded-3xl p-2 sm:p-5 shadow-sm text-sm sm:text-[15px] leading-relaxed break-words ${!isDarkMode ? 'aifball-day-reply ' : ''}${
-                            isDarkMode
-                              ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
-                              : 'bg-white border-emerald-500/70 text-black shadow-sm'
-                          }`}
+                          className={`min-w-0 w-full px-1 sm:px-2 py-2 text-[15px] sm:text-base leading-[1.85] break-words ${isDarkMode ? 'text-white' : 'text-gray-900 aifball-day-reply'}`}
                         >
                           {renderFormattedText(
                             msg.content,
@@ -2360,7 +2361,7 @@ export default function FootPlayChat() {
               ) : null
             )}
 
-            {loading && !directHighlightLoading && (
+            {loading && !directHighlightLoading && !messages[messages.length-1]?.content.trim() && (
               <div className="flex items-start gap-1.5 sm:gap-4 w-full mt-4">
                 <div className="flex-shrink-0 mt-1 block">
                   <OriginalBrandLogo size="sm" />
