@@ -1717,12 +1717,12 @@ export default function FootPlayChat() {
         <div aria-hidden="true" className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{backgroundColor: isDarkMode ? '#022c22' : '#ffffff'}}>
           <div className="absolute inset-0" style={{
             backgroundImage: 'url("/A963E523-AC7A-40F2-9D9F-324F592CAC08.png")',
-            backgroundSize: '420px auto',
+            backgroundSize: '240px auto',
             backgroundRepeat: 'repeat',
             backgroundPosition: 'center top',
             filter: isDarkMode ? 'invert(1)' : undefined,
             mixBlendMode: isDarkMode ? 'screen' : 'multiply',
-            opacity: isDarkMode ? 0.20 : 0.48,
+            opacity: isDarkMode ? 0.15 : 0.32,
           }} />
         </div>
       ) : (
