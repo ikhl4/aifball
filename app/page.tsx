@@ -981,7 +981,7 @@ export default function FootPlayChat() {
   const DURABLE_JOB_KEY = 'aifball-active-durable-job';
   const pollDurableJob = useCallback(async (jobId: string, sessionId: string, ownerId: string, signal: AbortSignal) => {
     const result = await pollChatJob(jobId, { signal, onUpdate(job) {
-      if (jobOwnerRef.current !== ownerId) return;
+      if (signal.aborted || jobOwnerRef.current !== ownerId) return;
       const stored = sessionsRef.current.find(item => item.id === sessionId);
       if (!stored) return;
       const msgs = [...stored.messages];
@@ -1318,6 +1318,27 @@ export default function FootPlayChat() {
     }
   };
 
+  const stopGeneration = () => {
+    const controller = activeRequest.current;
+    if (!controller) return;
+    const sessionId = activeRequestSession.current;
+    activeRequest.current = null;
+    activeRequestSession.current = null;
+    durableJobRef.current = null;
+    try { localStorage.removeItem(DURABLE_JOB_KEY); } catch {}
+    controller.abort();
+    setLoading(false);
+    setDirectHighlightLoading(false);
+    setChatNotice('');
+    const stopped = messages.map((message, index) =>
+      index === messages.length - 1 && message.role === 'assistant' &&
+      (!message.content.trim() || message.content === 'جاري البحث…')
+        ? { ...message, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
+        : message);
+    setMessages(stopped);
+    if (sessionId) saveSession(sessionId, conversationId, stopped);
+  };
+
   const sendMessage = async (textToSend?: string) => {
     const query = (textToSend ?? input).trim();
 
@@ -1462,6 +1483,7 @@ export default function FootPlayChat() {
       if (user?.id && files.length === 0) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
+        if (controller.signal.aborted) return;
         if (durable.kind === 'started') {
           const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
           durableJobRef.current = pending;
@@ -1570,6 +1592,7 @@ export default function FootPlayChat() {
         update(t('لم يصل رد من المساعد. حاول مرة أخرى.', 'No reply was received. Try again.'));
       }
     } catch (error) {
+      if (controller.signal.aborted && activeRequest.current !== controller) return;
       const aborted = controller.signal.aborted;
 
       const message = aborted
@@ -1588,12 +1611,13 @@ export default function FootPlayChat() {
       document.removeEventListener('visibilitychange', persistOnBackground);
       window.clearTimeout(timeoutId);
 
-      if (activeRequest.current === controller) {
+      const ownsRequest = activeRequest.current === controller;
+      if (ownsRequest) {
         activeRequest.current = null;
       }
 
       if (renderFrame) window.cancelAnimationFrame(renderFrame);
-      if (!durableHandled) {
+      if (!durableHandled && ownsRequest) {
         if (activeRequestSession.current === id) {
           setMessages(latest);
           activeRequestSession.current = null;
@@ -2343,49 +2367,10 @@ export default function FootPlayChat() {
             )}
 
             {loading && !directHighlightLoading && (
-              <div className="flex items-start gap-1.5 sm:gap-4 w-full mt-4">
-                <div className="flex-shrink-0 mt-1 block">
-                  <OriginalBrandLogo size="sm" />
-                </div>
-
-                <div
-                  className={`rounded-2xl px-4 py-3 border shadow-sm ${
-                    isDarkMode
-                      ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
-                      : 'bg-white border-gray-200 text-gray-600'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <svg
-                      className="animate-spin w-4 h-4 text-emerald-500"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                    >
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        opacity=".25"
-                      />
-                      <path
-                        d="M4 12a8 8 0 018-8"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-
-                    <span className="font-bold text-xs sm:text-sm text-emerald-500">
-                      {loadingSeconds < 8 ? t('جاري بدء البحث', 'Starting the search') : loadingSeconds < 25 ? t('جاري جمع البيانات والتحقق من المصادر', 'Gathering data and checking sources') : t('جاري تجهيز الإجابة', 'Preparing the response')}... ({language === 'en' ? loadingSeconds + ' s' : formatSeconds(loadingSeconds)})
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-gray-500 mt-2">
-                    {t('جاري انتظار البيانات من خادم فوتبلاي', 'Waiting for AiFBall')}
-                  </p>
-                </div>
+              <div role="status" className="flex items-center gap-2 mt-3 px-2 text-xs text-gray-500">
+                <span className="inline-block motion-safe:animate-bounce text-xl" aria-hidden="true">⚽</span>
+                <span>{t('جاري توليد الإجابة…', 'Generating answer…')}</span>
+                <span className="tabular-nums opacity-70">{loadingSeconds}{t(' ث', ' s')}</span>
               </div>
             )}
 
@@ -2522,12 +2507,12 @@ export default function FootPlayChat() {
 
             <button
               type="button"
-              onClick={() => sendMessage()}
-              disabled={loading || (!input.trim() && !attachedFiles.length)}
+              onClick={() => loading ? stopGeneration() : void sendMessage()}
+              disabled={!loading && (!input.trim() && !attachedFiles.length)}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1D6B35] hover:bg-emerald-600 disabled:bg-emerald-950/30 disabled:text-emerald-700 flex items-center justify-center text-white flex-shrink-0"
-              aria-label={t('إرسال الرسالة', 'Send message')}
+              aria-label={loading ? t('إيقاف التوليد', 'Stop generation') : t('إرسال الرسالة', 'Send message')}
             >
-              ➤
+              {loading ? <span className="w-3.5 h-3.5 rounded-sm bg-current" aria-hidden="true" /> : '➤'}
             </button>
           </div>
 
