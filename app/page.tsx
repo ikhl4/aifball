@@ -219,6 +219,19 @@ function attrsOf(tag: string): Record<string, string> {
   return attrs;
 }
 
+const StreamingFadeContext = React.createContext(false);
+
+function FadeWords({ text }: { text: string }) {
+  const streaming = React.useContext(StreamingFadeContext);
+  // Keep existing word nodes stable as the current line grows.
+  const wasStreaming = useRef(streaming);
+  if (!streaming && !wasStreaming.current) return <SportIconText text={text}/>;
+  return <>{text.split(/(\s+)/u).map((word, index) =>
+    !word || /^\s+$/u.test(word) ? word :
+      <span key={index} className={streaming ? 'aifball-stream-word' : undefined}><SportIconText text={word}/></span>
+  )}</>;
+}
+
 function InlineText({ value, isDark }: { value: string; isDark: boolean }) {
   const pieces = value.split(
     /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>]+|\*\*[^*]+\*\*)/g
@@ -265,12 +278,12 @@ function InlineText({ value, isDark }: { value: string; isDark: boolean }) {
               key={index}
               className={isDark ? 'text-emerald-400' : 'text-emerald-700'}
             >
-              <SportIconText text={part.slice(2, -2)}/>
+              <FadeWords text={part.slice(2, -2)}/>
             </strong>
           );
         }
 
-        return <React.Fragment key={index}><SportIconText text={part}/></React.Fragment>;
+        return <React.Fragment key={index}><FadeWords text={part}/></React.Fragment>;
       })}
     </>
   );
@@ -2128,6 +2141,7 @@ export default function FootPlayChat() {
           </div>
         )) : (
           <div className="space-y-3 sm:space-y-6 pb-4">
+            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 200ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word { animation: none; } }`}</style>
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
                 <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
@@ -2201,6 +2215,7 @@ export default function FootPlayChat() {
                               : 'bg-white border-emerald-500/70 text-black shadow-sm'
                           }`}
                         >
+                          <StreamingFadeContext.Provider value={loading && index === messages.length - 1}>
                           {renderFormattedText(
                             msg.content,
                             isDarkMode,
@@ -2208,6 +2223,7 @@ export default function FootPlayChat() {
                             msg.userQuery,
                             loading && index === messages.length - 1
                           )}
+                          </StreamingFadeContext.Provider>
                           {msg.highlightVideo && <ChatVideoCard url={msg.highlightVideo.url} title={msg.highlightVideo.title} channel={msg.highlightVideo.channel} canEmbed={msg.highlightVideo.canEmbed} isDark={isDarkMode} />}
                           {!(loading && index === messages.length - 1) &&
                             /(?:آخر|اخر|أبرز|ابرز|جديد|عاجل|اخبار|أخبار|مستجدات|شائعات|انتقالات|صفقات|news|transfers)/i.test(msg.userQuery || '') && (
