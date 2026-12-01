@@ -1713,21 +1713,10 @@ export default function FootPlayChat() {
           : 'bg-white text-black'
       }`}
     >
-      {/* خطوط ملعب خفيفة مباشرة على الخلفية؛ بلا صورة أو إطار جانبي */}
+      {/* Shared stadium artwork, behind every main application view. */}
       <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-        <svg
-          className="absolute inset-0 h-full w-full"
-          viewBox="0 0 390 844"
-          preserveAspectRatio="xMidYMid slice"
-          fill="none"
-          stroke={isDarkMode ? '#ffffff' : '#15803d'}
-          strokeWidth="1.2"
-          strokeOpacity={isDarkMode ? 0.11 : 0.08}
-        >
-          {/* خط منتصف الملعب وقوس الدائرة في المساحة العليا بعيداً عن بطاقات الأسئلة */}
-          <path d="M0 290H390" />
-          <path d="M132 290A63 63 0 0 0 258 290" />
-        </svg>
+        <div className="absolute inset-0 bg-center bg-no-repeat bg-cover"
+          style={{ backgroundImage: 'url("/IMG_2388.jpeg")', opacity: isDarkMode ? 0.22 : 0.13 }} />
       </div>
 
       <style jsx global>{`
