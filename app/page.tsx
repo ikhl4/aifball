@@ -2368,11 +2368,11 @@ export default function FootPlayChat() {
 
             {loading && !directHighlightLoading && (
               <div role="status" className="flex items-center gap-2 mt-3 px-2 text-xs text-gray-500">
-                <svg viewBox="0 0 64 64" className="w-8 h-8 shrink-0 motion-safe:animate-spin" style={{animationDuration:'1.6s'}} aria-hidden="true">
+                <svg viewBox="0 0 64 64" className="w-6 h-6 shrink-0 motion-safe:animate-spin" style={{animationDuration:'1.6s'}} aria-hidden="true">
                   <circle cx="32" cy="32" r="30" fill="#00865e"/>
                   <path d="M32 16l15 11-6 18H23l-6-18z M32 16V2 M47 27l14-8 M41 45l9 12 M23 45l-9 12 M17 27L3 19" stroke="white" strokeWidth="2.5" strokeLinejoin="round" fill="none"/>
                 </svg>
-                <span>{t('جاري توليد الإجابة…', 'Generating answer…')}</span>
+                <span>{t('جاري البحث في مصادر فوتبلاي الرياضية…', 'Generating answer…')}</span>
                 <span className="tabular-nums opacity-70">{loadingSeconds}{t(' ث', ' s')}</span>
               </div>
             )}
