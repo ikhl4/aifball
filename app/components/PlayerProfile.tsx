@@ -67,7 +67,7 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   // Provider schema: matches | starts | substitute appearances | minutes | goals | assists | yellow | red.
   // Never shift fields when a value is blank, and never promote minutes/subs to appearances.
   const competitionLabels = ['المباريات', 'أساسي', 'دخل بديلاً', 'الدقائق', 'الأهداف', 'الصناعات', 'الإنذارات', 'الطرد'];
-  const primaryLabels = ['المباريات', 'الأهداف', 'الصناعات'];
+  const primaryLabels = ['المباريات', 'الأهداف', 'الصناعات', 'الدقائق', 'أساسي', 'دخل بديلاً'];
   const competitions = (details?.[seasonKey + '_competitions'] ?? '').split(';').flatMap(line => {
     const [team, competition, source, ...values] = line.split('|').map(value => value.trim());
     const href = safeSource(source);
@@ -104,7 +104,7 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   const retired = ['retired', 'معتزل', 'اعتزل'].includes((details?.status || details?.career_status || '').trim().toLowerCase());
   // Superstar cards emphasize career totals; other active players lead with their season.
   const careerFirst = retired || /(?:cristiano|ronaldo|رونالدو|messi|ميسي|neymar|نيمار)/i.test(playerName) || details?.default_view === 'career';
-  const [view, setView] = useState<'career' | 'season' | null>(null);
+  const [view, setView] = useState<'career' | 'season' | 'history' | 'profile' | null>(null);
   const careerText = careerSource ? (details?.career_summary ?? '') : '';
   // Accept verified numeric fields first, then extract totals from the sourced summary.
   // Both Arabic- and Latin-digit spellings and either word order are supported.
@@ -196,8 +196,9 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
     </section>
   );
 
-  const showCareer = view === 'career' || (view === null && (careerFirst || !season));
-  const showSeason = view === 'season' || (view === null && !showCareer);
+  const showCareer = view === 'career' || (view === null && (retired || !season));
+  const showSeason = view === 'season' || view === 'history' || (view === null && !showCareer);
+  const marketEuro = safeSource(details?.market_source) && details?.market_date && /€|EUR|يورو/i.test(details?.market_value || '') ? details.market_value : undefined;
   const surface = isDark ? 'bg-[#183b2b] border-emerald-700/40 text-white' : 'bg-[#f0f7f2] border-emerald-800/15 text-[#153c29]';
   const metric = (label: string, value: string | number | undefined) => (
     <div key={label} className={`min-w-0 rounded-xl border px-1 py-1 sm:p-3 text-center ${surface}`}>
@@ -207,14 +208,15 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
   );
   return (
     <section dir="rtl" className="w-full min-w-0 max-w-full overflow-hidden space-y-2 sm:space-y-4 text-inherit">
-      <div className="flex items-center gap-3 sm:gap-4 rounded-2xl border border-emerald-700/20 bg-emerald-800/5 p-1.5 sm:p-3">
+      <div className="flex items-center gap-3 sm:gap-4 rounded-2xl bg-gradient-to-br from-[#06452e] to-[#102b21] text-white p-4 sm:p-5">
         {visiblePhoto ? (
           <img src={visiblePhoto} alt={`صورة ${playerName}`} loading="lazy" referrerPolicy="no-referrer"
             onError={() => setFailedPhoto(photo)}
-            className="h-16 w-14 sm:h-36 sm:w-28 shrink-0 rounded-xl bg-black/10 object-cover object-top" />
+            className="h-20 w-20 sm:h-28 sm:w-28 shrink-0 rounded-full bg-black/10 object-cover object-top" />
         ) : null}
         <div className="min-w-0 flex-1">
           <h2 className="text-base sm:text-xl font-extrabold leading-snug break-words">{fetched?.arabicName || playerName}</h2>
+          <p className="text-xs text-emerald-200">{details?.position || details?.primary_position || 'المركز غير متاح'}</p>
           <p className="mt-1 text-xs sm:text-sm opacity-80 break-words">{[fetched?.club ? (footballNameInArabic(fetched.club) || fetched.club) : details?.club, details?.nationality || (fetched?.nationality ? (footballNameInArabic(fetched.nationality) || fetched.nationality) : '')].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
@@ -229,10 +231,22 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
         </p>
       )}
 
-      <div className="flex gap-1.5 rounded-xl border border-emerald-700/20 p-1" role="group" aria-label="نطاق إحصائيات اللاعب">
-        <button type="button" aria-pressed={showCareer} onClick={() => setView('career')} className={`flex-1 rounded-lg px-2 py-1.5 sm:py-2 text-xs sm:text-sm font-bold ${showCareer ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>كل المواسم</button>
-        <button type="button" aria-pressed={showSeason} onClick={() => setView('season')} className={`flex-1 rounded-lg px-2 py-1.5 sm:py-2 text-xs sm:text-sm font-bold ${showSeason ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>أرقام الموسم</button>
+      <dl className="grid grid-cols-2 gap-2">
+        {metric('القيمة السوقية (€)', marketEuro)}
+        {metric('نهاية العقد', contractDate)}
+      </dl>
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-emerald-700/20 p-1" role="group" aria-label="ملف اللاعب">
+        {([['season','الموسم'],['history','المواسم السابقة'],['career','المسيرة'],['profile','الملف']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={view === id || (view === null && (id === 'season' ? showSeason : id === 'career' && showCareer))} onClick={() => setView(id)} className={`rounded-lg px-1 py-2 text-[10px] sm:text-sm font-bold ${view === id || (view === null && (id === 'season' ? showSeason : id === 'career' && showCareer)) ? 'bg-emerald-700 text-white' : 'hover:bg-emerald-700/10'}`}>{label}</button>)}
       </div>
+      {view === 'profile' && <dl className="grid grid-cols-2 gap-2">
+        {metric('المركز', details?.position || details?.primary_position)}
+        {metric('المراكز الثانوية', details?.secondary_positions)}
+        {metric('العمر', details?.age)}
+        {metric('الطول', details?.height)}
+        {metric('القدم المفضلة', details?.preferred_foot || details?.foot)}
+        {metric('رقم القميص', details?.shirt_number)}
+      </dl>}
+      {view === 'history' && <p className="text-xs opacity-75">اختر الموسم لعرض إحصائياته حسب البطولة.</p>}
       {showCareer && (
         <div className="space-y-2">
           <h3 className="font-bold">إحصائيات المسيرة</h3>
@@ -307,9 +321,9 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
         </div>
       )}
 
-      {facts.filter(fact => !['إجمالي المسيرة', 'أرقام الموسم المختار', 'الألقاب'].includes(fact.label)).length > 0 && (
+      {facts.filter(fact => !['إجمالي المسيرة', 'أرقام الموسم المختار', 'الألقاب', 'القيمة السوقية'].includes(fact.label)).length > 0 && (
         <div className="grid grid-cols-2 gap-2">
-          {facts.filter(fact => !['إجمالي المسيرة', 'أرقام الموسم المختار', 'الألقاب'].includes(fact.label)).map(({ label, value }) => (
+          {facts.filter(fact => !['إجمالي المسيرة', 'أرقام الموسم المختار', 'الألقاب', 'القيمة السوقية'].includes(fact.label)).map(({ label, value }) => (
             <div key={label} className={`rounded-xl border p-3 ${surface}`}>
               <h4 className="text-xs opacity-65">{label}</h4>
               <p className="mt-2 break-words text-sm font-semibold leading-6">{value}</p>
