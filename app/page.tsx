@@ -998,7 +998,7 @@ export default function FootPlayChat() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionsRef.current)); } catch {}
       if (activeRequestSession.current === sessionId) { setMessages(msgs); setConversationId(entry.conversationId); }
     } });
-    if (jobOwnerRef.current !== ownerId) return;
+    if (signal.aborted || jobOwnerRef.current !== ownerId || activeRequest.current?.signal !== signal) return;
     if (result === 'aborted') {
       if (activeRequestSession.current === sessionId && activeRequest.current?.signal === signal) {
         activeRequestSession.current = null; setLoading(false);
@@ -1174,7 +1174,7 @@ export default function FootPlayChat() {
   }, [loading]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: loading ? 'instant' : 'smooth' });
   }, [messages, loading]);
 
   useEffect(
@@ -1465,7 +1465,7 @@ export default function FootPlayChat() {
     let renderFrame = 0;
     const paintAnswer = () => {
       renderFrame = 0;
-      if (activeRequestSession.current === id) setMessages(latest);
+      if (!controller.signal.aborted && activeRequest.current === controller && activeRequestSession.current === id) setMessages(latest);
     };
     const update = (content: string, elapsed?: number) => {
       latest = [
@@ -1568,16 +1568,18 @@ export default function FootPlayChat() {
           throw new Error('Dify stream error');
         }
         if (event.event === 'workflow_started') workflowStarted = true;
-        if (event.event === 'message_end' && !workflowStarted || event.event === 'workflow_finished') {
-          responseDone = true;
-          return false;
-        }
+        if (controller.signal.aborted || activeRequest.current !== controller) return false;
         const next = streamedAnswer.apply(event);
         if (next !== null) {
           answer = next;
           if (firstAnswerMs === null && event.event !== 'aifball_player_seed' && answer.length > 0) firstAnswerMs = performance.now() - started;
           receivedAnswer = answer.trim().length > 0;
-          update(answer, Math.max(1, Math.floor((performance.now() - started) / 1000)));
+          update(answer);
+        }
+        if ((event.event === 'message_end' && !workflowStarted) || event.event === 'workflow_finished') {
+          responseDone = true;
+          if (receivedAnswer) update(answer, Math.max(1, Math.floor((performance.now() - started) / 1000)));
+          return false;
         }
       }, () => {
         streamedChunks++;
@@ -2170,7 +2172,7 @@ export default function FootPlayChat() {
                       </div>
                     ) : (
                       <div className="w-full">
-                        {msg.thinkingTime !== undefined &&
+                        {!(loading && index === messages.length - 1) && msg.thinkingTime !== undefined &&
                           msg.thinkingTime > 0 && (
                             <div className="mb-3">
                               <span
@@ -2243,7 +2245,7 @@ export default function FootPlayChat() {
                         )}
 
                         {/* أدوات الرسالة */}
-                        <div
+                        {!(loading && index === messages.length - 1) && <div
                           className={`flex items-center gap-1.5 mt-3 pt-3 border-t ${
                             isDarkMode ? 'border-white/5' : 'border-gray-100'
                           }`}
@@ -2358,7 +2360,7 @@ export default function FootPlayChat() {
                           >
                             <AppIcon name="dislike"/>
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     )}
                   </div>
@@ -2366,7 +2368,7 @@ export default function FootPlayChat() {
               ) : null
             )}
 
-            {loading && !directHighlightLoading && (
+            {loading && !directHighlightLoading && !((messages[messages.length - 1]?.role === 'assistant') && messages[messages.length - 1]?.content.replace(/<[^>]*>/g, '').trim() && messages[messages.length - 1]?.content !== 'جاري البحث…') && (
               <div role="status" className="flex items-center gap-2 mt-3 px-2 text-xs text-gray-500">
                 <svg viewBox="0 0 64 64" className="w-6 h-6 shrink-0 motion-safe:animate-spin" style={{animationDuration:'1.6s'}} aria-hidden="true">
                   <circle cx="32" cy="32" r="30" fill="#00865e"/>
