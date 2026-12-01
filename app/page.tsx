@@ -2140,7 +2140,7 @@ export default function FootPlayChat() {
           </div>
         )) : (
           <div className="space-y-3 sm:space-y-6 pb-4">
-            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 200ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 260ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
+            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 450ms ease-in-out both; } .aifball-stream-row { animation: aifball-word-enter 550ms ease-in-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
                 <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
