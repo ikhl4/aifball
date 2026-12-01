@@ -1726,7 +1726,7 @@ export default function FootPlayChat() {
           }} />
         </div>
       ) : (
-      {/* خطوط ملعب خفيفة مباشرة على الخلفية؛ بلا صورة أو إطار جانبي */}
+      <>
       <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <svg
           className="absolute inset-0 h-full w-full"
@@ -1742,6 +1742,7 @@ export default function FootPlayChat() {
           <path d="M132 290A63 63 0 0 0 258 290" />
         </svg>
       </div>
+      </>
       )}
 
       <style jsx global>{`
