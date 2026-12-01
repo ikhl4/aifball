@@ -2368,17 +2368,9 @@ export default function FootPlayChat() {
 
             {loading && !directHighlightLoading && (
               <div role="status" className="flex items-center gap-2 mt-3 px-2 text-xs text-gray-500">
-                <svg viewBox="0 0 48 40" className="w-10 h-8 shrink-0 text-emerald-500" fill="none" aria-hidden="true">
-                  <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="23" cy="6" r="3.2" fill="currentColor" stroke="none"/>
-                    <path d="M22 12l-5 11 9 4M21 13l9 4 5-5M20 14l-9 4-4-4"/>
-                    <g className="motion-safe:animate-[pulse_0.65s_ease-in-out_infinite]"><path d="M17 23l-7 9-5 1M26 27l5 7 5-1"/></g>
-                    <path d="M4 37h39" opacity=".22"/>
-                  </g>
-                  <g className="motion-safe:animate-bounce" style={{animationDuration:'0.85s'}}>
-                    <circle cx="39" cy="29" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
-                    <path d="M39 26l3 2-1 3h-4l-1-3z" fill="currentColor"/>
-                  </g>
+                <svg viewBox="0 0 64 64" className="w-8 h-8 shrink-0 motion-safe:animate-spin" style={{animationDuration:'1.6s'}} aria-hidden="true">
+                  <circle cx="32" cy="32" r="30" fill="#00865e"/>
+                  <path d="M32 16l15 11-6 18H23l-6-18z M32 16V2 M47 27l14-8 M41 45l9 12 M23 45l-9 12 M17 27L3 19" stroke="white" strokeWidth="2.5" strokeLinejoin="round" fill="none"/>
                 </svg>
                 <span>{t('جاري توليد الإجابة…', 'Generating answer…')}</span>
                 <span className="tabular-nums opacity-70">{loadingSeconds}{t(' ث', ' s')}</span>
