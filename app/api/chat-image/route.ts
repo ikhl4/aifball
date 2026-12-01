@@ -15,6 +15,8 @@ const subjects: Array<[RegExp, string]> = [
 export async function GET(req: NextRequest) {
   const question = (new URL(req.url).searchParams.get('q') || '').slice(0, 350);
   const knownSubject = subjects.find(([pattern]) => pattern.test(question))?.[1];
+  // Fail closed: generic Wikipedia search results are not verified football identities.
+  if (!knownSubject) return NextResponse.json({ image: null });
   const topic = question
     .replace(/(?:من هو|من هي|ما هي|ما هو|حدثني عن|تكلم عن|أعطني|اعطني|اشرح|أريد|اريد|صورة|صور|قصة|تاريخ|مسيرة|ملعب|نادي|اللاعب|الملعب|عن|في|لـ|the|tell me about|show me|photo|picture|history|story|stadium|player|club)/gi, ' ')
     .replace(/[؟?!،.,:;()]/g, ' ')
@@ -44,7 +46,8 @@ export async function GET(req: NextRequest) {
       const data = await response.json();
       const pages = Object.values(data?.query?.pages || {}) as Array<{ index?: number; thumbnail?: { source?: string }; title?: string }>;
       pages.sort((a, b) => (a.index || 99) - (b.index || 99));
-      const page = pages.find(item => item.thumbnail?.source?.startsWith('https://upload.wikimedia.org/'));
+      const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const page = pages.find(item => item.title && normalize(item.title) === normalize(subject) && item.thumbnail?.source?.startsWith('https://upload.wikimedia.org/'));
       if (!page?.thumbnail?.source) continue;
       return NextResponse.json({
         image: page.thumbnail.source,
