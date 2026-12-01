@@ -298,6 +298,7 @@ function MarkdownTable({
   isDark: boolean;
   lang?: Language;
 }) {
+  const streaming = React.useContext(StreamingFadeContext);
   const cells = (line: string) =>
     line.trim()
       .replace(/^\|/, '')
@@ -320,13 +321,14 @@ function MarkdownTable({
         isDark ? 'border-white/10' : 'border-gray-200'
       }`}
     >
+      <StreamingFadeContext.Provider value={false}>
       <table
         className={`w-full min-w-max text-xs sm:text-sm border-collapse ${
           lang === 'en' ? 'text-left' : 'text-right'
         }`}
       >
         <thead>
-          <tr className={isDark ? 'bg-emerald-950/50' : 'bg-emerald-50'}>
+          <tr className={`${isDark ? 'bg-emerald-950/50' : 'bg-emerald-50'} ${streaming ? 'aifball-stream-row' : ''}`}>
             {header.map((cell, index) => (
               <th
                 key={index}
@@ -341,11 +343,7 @@ function MarkdownTable({
           {data.map((row, index) => (
             <tr
               key={index}
-              className={
-                isDark
-                  ? 'odd:bg-white/[0.025] border-b border-white/5'
-                  : 'odd:bg-gray-50 border-b border-gray-100'
-              }
+              className={`${isDark ? 'odd:bg-white/[0.025] border-b border-white/5' : 'odd:bg-gray-50 border-b border-gray-100'} ${streaming ? 'aifball-stream-row' : ''}`}
             >
               {header.map((_, cellIndex) => (
                 <td key={cellIndex} className="px-3 py-2.5">
@@ -356,6 +354,7 @@ function MarkdownTable({
           ))}
         </tbody>
       </table>
+      </StreamingFadeContext.Provider>
     </div>
   );
 }
@@ -2141,7 +2140,7 @@ export default function FootPlayChat() {
           </div>
         )) : (
           <div className="space-y-3 sm:space-y-6 pb-4">
-            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 200ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word { animation: none; } }`}</style>
+            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 200ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 260ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
                 <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
