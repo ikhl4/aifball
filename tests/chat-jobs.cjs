@@ -40,9 +40,9 @@ test('server access fails closed on missing configuration, SDK failure and signe
 });
 test('job creation binds ownership to the verified session, and drops backend secrets from responses',async()=>{
  let submitted;
- const route=load('app/api/chat/jobs/route.ts',{'../../../../lib/chat-jobs-server':server,'../../../../lib/chat-intent':{playerPromptIntent:()=>({playerCareer:false})},'../../../../lib/player-prompt':{},'../../../../lib/app-language':{preferredAnswerLanguage:()=>''},'@clerk/nextjs/server':{auth:async()=>({userId:'verified-owner'})},'next/server':{NextResponse:{json:(body,options)=>({body,status:options.status})}}},{process:{env:{CLERK_SECRET_KEY:'unit-test',AIFBALL_RENDER_API_URL:'https://worker.invalid',CHAT_JOBS_TOKEN:'unit-test'}},AbortSignal,fetch:async(url,options)=>{submitted=JSON.parse(options.body);return response(200,{id,owner:'hidden',token:'not-for-client'});}});
+ const route=load('app/api/chat/jobs/route.ts',{'../../../../lib/chat-jobs-server':server,'../../../../lib/chat-intent':{playerPromptIntent:()=>({playerCareer:false})},'../../../../lib/player-prompt':{},'../../../../lib/live-research':{liveResearchContext:async(query)=>{assert.equal(query,'سؤال');return '\nverified-research-context';}},'../../../../lib/app-language':{preferredAnswerLanguage:()=>''},'@clerk/nextjs/server':{auth:async()=>({userId:'verified-owner'})},'next/server':{NextResponse:{json:(body,options)=>({body,status:options.status})}}},{process:{env:{CLERK_SECRET_KEY:'unit-test',AIFBALL_RENDER_API_URL:'https://worker.invalid',CHAT_JOBS_TOKEN:'unit-test'}},AbortSignal,fetch:async(url,options)=>{submitted=JSON.parse(options.body);return response(200,{id,owner:'hidden',token:'not-for-client'});}});
  const result=await route.POST(new Request('https://app.invalid/api/chat/jobs',{method:'POST',body:JSON.stringify({query:'سؤال',idempotency_key:'unique-test-key',owner:'other-owner'})}));
- assert.equal(submitted.owner,'verified-owner');assert.equal(result.status,200);assert.equal(Object.keys(result.body).join(','),'id');
+ assert.equal(submitted.owner,'verified-owner');assert.equal(submitted.query,'سؤال\nverified-research-context');assert.equal(result.status,200);assert.equal(Object.keys(result.body).join(','),'id');
 });
 test('job polling forwards only the authenticated owner and rejects mismatched response IDs',async()=>{
  let url;

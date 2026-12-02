@@ -262,10 +262,10 @@ export default function PlayerProfile({ playerName, requestQuery, seasons, selec
               </dl>
             </div>
           )}
-          {!verifiedSeasonTotal && competitions.length > 0 && <p className="text-[11px] opacity-75">إجمالي الموسم بجميع البطولات غير متاح بعد. التفاصيل أدناه تخص كل بطولة منفردة، وليست إجمالي الموسم.</p>}
+          {!verifiedSeasonTotal && competitions.length > 0 && <p className="text-[11px] opacity-75">إجمالي الموسم غير متاح؛ الأرقام لكل بطولة.</p>}
           {competitions.length ? competitions.filter(item => item !== verifiedSeasonTotal).map(({ team, competition, numbers }, index) => (
             <div key={index} className="space-y-2">
-              <p className="text-xs opacity-70">{team} · {competition} (هذه البطولة فقط)</p>
+              <p className="text-xs opacity-70">{team} · {competition}</p>
               <dl className="grid grid-cols-3 gap-1.5 sm:gap-2">
                 {primaryLabels.map(label => metric(label, numbers.find(item => item.label === label)?.value))}
               </dl>
