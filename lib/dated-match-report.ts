@@ -44,7 +44,7 @@ export async function resolveDatedMatchReport(query: string, signal?: AbortSigna
   const timeLimit = AbortSignal.timeout(9000);
   const abortSignal = signal ? AbortSignal.any([signal, timeLimit]) : timeLimit;
   const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10).replace(/-/g, '');
-  const days = [utcDay(start.getTime()), utcDay(start.getTime() + 86399999)];
+  const days = [...new Set([utcDay(start.getTime()), utcDay(start.getTime() + 86399999)])];
   const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/' + best.id;
   const get = async (path: string, revalidate: number) => {
     const response = await fetcher(base + path, { signal: abortSignal, next: { revalidate } });
