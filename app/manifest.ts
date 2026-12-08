@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#071812',
     theme_color: '#071812',
     icons: [
-      { src: '/MagicEraser_261201_110501.png', sizes: 'any', type: 'image/png' },
+      { src: '/MagicEraser_batch_000.png', sizes: 'any', type: 'image/png' },
     ],
   };
 }
