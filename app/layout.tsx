@@ -16,9 +16,9 @@ const thmanyah = localFont({
 
 export const metadata = {
   icons: {
-    icon: [{ url: '/MagicEraser_261201_110501.png', sizes: 'any', type: 'image/png' }],
-    shortcut: '/MagicEraser_261201_110501.png',
-    apple: [{ url: '/MagicEraser_261201_110501.png', sizes: 'any', type: 'image/png' }],
+    icon: [{ url: '/MagicEraser_batch_000.png', sizes: 'any', type: 'image/png' }],
+    shortcut: '/MagicEraser_batch_000.png',
+    apple: [{ url: '/MagicEraser_batch_000.png', sizes: 'any', type: 'image/png' }],
   },
   title: 'AiFBall - فوتبلاي',
   description: 'منصة فوتبلاي للذكاء الاصطناعي الرياضي',
