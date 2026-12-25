@@ -1,6 +1,6 @@
 import {calendar} from '../../../lib/season-calendar';
 import {NextResponse} from 'next/server';
-import {domestic,normalize,type Schedule} from '../../../lib/league-fixtures';
+import {domestic,normalize,rangesFor,seasonFor,jawwyMatches,type Schedule} from '../../../lib/league-fixtures';
 
 export const maxDuration=25;
 async function json(url:string,headers:Record<string,string>={}){
@@ -12,39 +12,56 @@ export async function GET(req:Request){
   const league=new URL(req.url).searchParams.get('league')||'';
   if(!Object.prototype.hasOwnProperty.call(domestic,league))return NextResponse.json({error:'Unsupported competition'},{status:400});
   const [fot,api]=domestic[league];
-  const now=new Date(Date.now()+10800000);
-  const season=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
+  const season=seasonFor(league,new Date());
   const send=(data:Schedule)=>NextResponse.json(data,{headers:{'Cache-Control':'public, s-maxage=120, stale-while-revalidate=60'}});
   const reserve=calendar(league,season);
+  const unavailable=()=>NextResponse.json({error:'No schedule available'},{status:503});
+  if(league==='ksa.jawwy.u21'){
+    if(season===2026)try{
+      const response=await fetch('https://saff.com.sa/Championships/live-399',{
+        headers:{'Accept-Language':'en'},next:{revalidate:300},signal:AbortSignal.timeout(5500)});
+      if(response.ok){
+        const games=jawwyMatches(await response.text(),season);
+        if(games.length)return send({games,source:'SAFF',season,partial:true});
+      }
+    }catch{/* Use the published round below. */}
+    const saved=await reserve;
+    return saved?send(saved):unavailable();
+  }
   let fallback:Schedule|undefined;
-  try{
+  if(fot)try{
     const data=await json('https://www.fotmob.com/api/data/leagues?id='+fot);
-    const games=normalize(data?.matches?.allMatches,'FotMob',season);
+    const games=normalize(data?.matches?.allMatches,'FotMob',season,league);
     if(games.length){
       fallback={games,source:'FotMob',season,partial:false};
       if(games.every(g=>g.round!==null)&&games.some(g=>g.time>=Date.now()))return send(fallback);
     }
   }catch{}
   const direct=process.env.API_SPORTS_KEY, rapid=process.env.RAPIDAPI_KEY;
-  if(direct||rapid)try{
+  if(api&&(direct||rapid))try{
     const host=direct?'v3.football.api-sports.io':'api-football-v1.p.rapidapi.com';
     const data=await json('https://'+host+'/fixtures?league='+api+'&season='+season,
       direct?{'x-apisports-key':direct}:{'x-rapidapi-key':rapid!,'x-rapidapi-host':host});
-    const games=normalize(data?.response,'API-Football',season);
-    if(games.length&&games.every(g=>g.round!==null))return send({games,source:'API-Football',season,partial:false});
+    const games=normalize(data?.response,'API-Football',season,league);
+    if(games.length){
+      const schedule={games,source:'API-Football',season,partial:false};
+      if(games.every(g=>g.round!==null)&&games.some(g=>g.time>=Date.now()))return send(schedule);
+      if(!fallback||games.length>fallback.games.length)fallback=schedule;
+    }
   }catch{}
   const backup=await reserve;
-  if(backup)return send(backup);
-  if(fallback?.games.some(g=>g.time>=Date.now()))return send(fallback);
-  const februaryEnd=new Date(Date.UTC(season+1,2,0)).getUTCDate();
-  const ranges=[season+'0701-'+season+'1031',season+'1101-'+(season+1)+'02'+februaryEnd,(season+1)+'0301-'+(season+1)+'0630'];
+  if(fallback&&(!backup||fallback.games.length>=backup.games.length))return send(fallback);
+  if(backup&&!backup.partial)return send(backup);
+  const ranges=rangesFor(league,season);
   const boards=await Promise.allSettled(ranges.map(async dates=>{
     const data=await json('https://site.api.espn.com/apis/site/v2/sports/soccer/'+league+'/scoreboard?dates='+dates+'&limit=500');
     if(!Array.isArray(data?.events))throw Error('Missing events');
     return data.events;
   }));
-  const games=normalize(boards.flatMap(b=>b.status==='fulfilled'?b.value:[]),'ESPN',season);
-  if(games.length)return send({games,source:'ESPN',season,partial:boards.some(b=>b.status==='rejected')});
-  if(fallback)return send(fallback);
-  return NextResponse.json({error:'No schedule available'},{status:503});
+  const games=normalize(boards.flatMap(b=>b.status==='fulfilled'?b.value:[]),'ESPN',season,league);
+  const missing=boards.some(b=>b.status==='rejected');
+  if(games.length&&(!backup||!missing||games.some(g=>g.time>=Date.now())))
+    return send({games,source:'ESPN',season,partial:missing});
+  if(backup)return send(backup);
+  return unavailable();
 }
