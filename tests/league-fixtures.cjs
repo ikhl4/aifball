@@ -59,3 +59,33 @@ test('kickoffs respect Riyadh, London and Madrid local time',async()=>{
     assert.equal(nextGame(games,now).time,Date.parse(time));
   }
 });
+test('all 18 domestic competitions cover a full year, including leap day',()=>{
+  assert.equal(Object.keys(lib.domestic).length,18);
+  for(const code of Object.keys(lib.domestic)){
+    const annual=['usa.1','arg.1','bra.1'].includes(code);
+    assert.equal(lib.seasonFor(code,new Date('2027-01-03T12:00Z')),annual?2027:2026);
+    const spans=lib.rangesFor(code,annual?2028:2027);
+    assert.equal(spans.join(','),annual?'20280101-20280430,20280501-20280831,20280901-20281231':'20270701-20271031,20271101-20280229,20280301-20280630');
+    assert.equal(normalize([fixture(1,1,'2026-03-04T01:00Z'),future],'FotMob',2026,code).length,annual?2:1);
+  }
+});
+test('distinct Liga MX phases and knockout dates',()=>{
+  const games=normalize(['Apertura - 1','Clausura - 1','Semi-finals'].map((round,i)=>({
+    fixture:{id:i+1,date:future.status.utcTime},teams:{home:past.home,away:past.away},league:{round}
+  })),'API-Football',2026,'mex.1');
+  assert.equal(games[0].round,1);assert.notEqual(games[0].phase,games[1].phase);assert.equal(games[2].round,null);
+});
+test('SAFF matches require the correct edition and convert Saudi local time',()=>{
+  const html='Jawwy Elite League U21 Round 10 Season 2026-2027<table><tr><td>Saturday 26-12-2026</td><td>6:00 PM</td><td>Al-Taawoun FC</td><td>X Stadium</td><td>Al-Jabalain</td></tr></table>';
+  assert.equal(lib.jawwyMatches(html,2025).length,0);
+  const [g]=lib.jawwyMatches(html,2026);
+  assert.equal(g.round,10);assert.equal(g.time,Date.parse('2026-12-26T15:00Z'));
+});
+test('additional saved schedules are distinct and partial youth data stays labelled',async()=>{
+  for(const [league,count] of [['por.1',306],['ned.1',306],['bra.1',380],['ksa.jawwy.u21',2]]){
+    const d=await dates.calendar(league,2026);
+    assert.equal(d.partial,league==='ksa.jawwy.u21');
+    assert.equal(new Set(d.games.map(g=>g.id)).size,count);
+    assert.ok(d.games.every(g=>Number.isFinite(g.time)&&g.round>0));
+  }
+});

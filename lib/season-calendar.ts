@@ -12,19 +12,25 @@ import es from './fixtures-2026/esp.1.json';
 import it from './fixtures-2026/ita.1.json';
 import de from './fixtures-2026/ger.1.json';
 import fr from './fixtures-2026/fra.1.json';
+import pt from './fixtures-2026/por.1.json';
+import nl from './fixtures-2026/ned.1.json';
+import br from './fixtures-2026/bra.1.json';
+// Published upcoming round only: https://saff.com.sa/Championships/live-399
+import u21 from './fixtures-2026/ksa.jawwy.u21.json';
 import type {Schedule,Fixture} from './league-fixtures';
-const sets:Record<string,typeof sa>={'ksa.1':sa,'eng.1':en,'esp.1':es,'ita.1':it,'ger.1':de,'fra.1':fr};
-const feeds:Record<string,string>={'eng.1':'en','esp.1':'es','ger.1':'de','fra.1':'fr','ita.1':'it'};
+const sets:Record<string,typeof sa>={'ksa.1':sa,'eng.1':en,'esp.1':es,'ita.1':it,'ger.1':de,'fra.1':fr,'por.1':pt,'ned.1':nl,'bra.1':br,'ksa.jawwy.u21':u21};
+const feeds:Record<string,string>={'eng.1':'en','esp.1':'es','ger.1':'de','fra.1':'fr','ita.1':'it','por.1':'pt','ned.1':'nl','bra.1':'br'};
 export async function calendar(league:string,season:number):Promise<Schedule|undefined>{
   const set=sets[league];
   if(!set||season!==2026)return;
   const {names,ar,rows}=set;
   const saudi=league==='ksa.1';
-  const zone=saudi?'Asia/Riyadh':league==='eng.1'?'Europe/London':'Europe/Madrid';
+  const youth=league==='ksa.jawwy.u21';
+  const zone=league==='bra.1'?'America/Sao_Paulo':league==='por.1'?'Europe/Lisbon':saudi||youth?'Asia/Riyadh':league==='eng.1'?'Europe/London':'Europe/Madrid';
   const clock=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23'});
   const updated=new Map<string, {date:string;time?:string;score?:{ft?:number[]}}>();
   if(feeds[league])try{
-    const response=await fetch('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/'+feeds[league]+'.1.json',
+    const response=await fetch('https://raw.githubusercontent.com/openfootball/football.json/master/'+(league==='bra.1'?'2026':'2026-27')+'/'+feeds[league]+'.1.json',
       {next:{revalidate:3600},signal:AbortSignal.timeout(3500)});
     if(response.ok){
       const list=await response.json();
@@ -47,5 +53,5 @@ export async function calendar(league:string,season:number):Promise<Schedule|und
     return {id:league+'-'+h+'-'+a,round:+round,time,home,away,
       state:final?'final':local?'pre':'tbd',score:final?score.replace('-',' - '):null} as Fixture;
   }).sort((a,b)=>a.time-b.time);
-  return {games,season,partial:false,source:saudi?'SPL · Darbah':league==='esp.1'?'OpenFootball · LaLiga':'OpenFootball',snapshot:updated.size===0};
+  return {games,season,partial:youth,source:youth?'SAFF':saudi?'SPL · Darbah':league==='esp.1'?'OpenFootball · LaLiga':'OpenFootball',snapshot:updated.size===0};
 }

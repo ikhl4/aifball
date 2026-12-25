@@ -1,7 +1,7 @@
 'use client';
 import FootballTeamBadge from './FootballTeamBadge';
 import {useEffect,useState} from 'react';
-import {nextGame,type Schedule,type Fixture,type Side} from '../../lib/league-fixtures';
+import {calendarYear,nextGame,type Schedule,type Fixture,type Side} from '../../lib/league-fixtures';
 import {footballNameInArabic} from '../../lib/football-names-ar';
 
 export default function LeagueFixtures({league,dark,ar,compact,open}:{
@@ -36,14 +36,15 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   const games=data.games.filter(g=>!club||g.home.name===club||g.away.name===club);
   const next=nextGame(games,now);
   if(!next)return null;
-  const numbered=games.every(g=>g.round!==null);
+  const numbered=games.some(g=>g.round!==null);
   const rounds=numbered&&mode==='round';
-  const key=(g:Fixture)=>rounds?String(g.round):dayKey(g);
-  const keys=[...new Set(games.map(key))].sort((a,b)=>rounds?Number(a)-Number(b):a.localeCompare(b));
+  const key=(g:Fixture)=>rounds&&g.round!==null?(g.phase?g.phase+' · ':'')+g.round:dayKey(g);
+  const keys=[...new Set(games.map(key))];
+  if(rounds&&games.every(g=>!g.phase&&g.round!==null)) keys.sort((a,b)=>Number(a)-Number(b));
   const active=keys.includes(chosen)?chosen:key(next);
   const index=keys.indexOf(active);
   const group=games.filter(g=>key(g)===active);
-  const label=(k:string)=>rounds?t('الجولة ','Round ')+k:dateLabel(games.find(g=>key(g)===k)!);
+  const label=(k:string)=>rounds&&!/^\d{4}-/.test(k)?t('الجولة ','Round ')+k:dateLabel(games.find(g=>key(g)===k)!);
   const upcoming=next.time>=now||next.state==='live';
   const heading=next.state==='live'?t('مباشر الآن','Live now'):upcoming?t('المباراة القادمة','Next match'):t('آخر مباراة متاحة','Last available match');
   const field='min-w-0 rounded-xl border border-emerald-600/30 px-2 py-2 font-bold text-xs '+(dark?'bg-[#192823]':'bg-white');
@@ -68,9 +69,9 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   }
   return <section className={shell}>
     <div className="flex items-center justify-between gap-2 px-3 py-2">
-      <div className="font-bold text-xs">{compact?(rounds&&upcoming&&next.state!=='live'?t('الجولة القادمة','Next round')+' · '+active:heading+(rounds?' · '+label(active):'')):t('مباريات الدوري','League matches')}</div>
+      <div className="font-bold text-xs">{compact?(rounds&&next.round!==null&&upcoming&&next.state!=='live'?t('الجولة القادمة','Next round')+' · '+active:heading+(rounds?' · '+label(active):'')):t('مباريات الدوري','League matches')}</div>
       {compact?<button type="button" className="rounded-lg bg-emerald-700 text-white px-3 py-2 text-xs font-bold" onClick={open}>{rounds?t('عرض الجولة','View round'):t('كل المباريات','All matches')}</button>:
-      <button type="button" className="text-xs font-bold underline underline-offset-4" onClick={()=>{setClub('');choose('');setMode('round')}}>{upcoming&&numbered?t('الجولة القادمة','Next round'):heading}</button>}
+      <button type="button" className="text-xs font-bold underline underline-offset-4" onClick={()=>{setClub('');choose('');setMode('round')}}>{upcoming&&numbered&&next.round!==null?t('الجولة القادمة','Next round'):heading}</button>}
     </div>
     {!compact&&<div className="px-2 pb-2 space-y-2">
       <div className="flex gap-1">
@@ -95,6 +96,6 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
       {(i===0||dayKey(group[i-1])!==dayKey(g))&&<div className="bg-emerald-600/10 text-xs font-bold px-3 py-2">{dateLabel(g)}</div>}
       {row(g)}
     </div>)}</div>
-    <div className="px-3 pb-2 text-[11px] opacity-75">{t('توقيت الرياض','Riyadh time')} · <bdi>{data.source} · {data.season}/{String(data.season+1).slice(-2)}</bdi></div>
+    <div className="px-3 pb-2 text-[11px] opacity-75">{t('توقيت الرياض','Riyadh time')} · <bdi>{data.source} · {data.season}{!calendarYear(league)&&'/'+String(data.season+1).slice(-2)}</bdi></div>
   </section>;
 }
