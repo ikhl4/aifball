@@ -1,4 +1,5 @@
 'use client';
+import FootballTeamBadge from './FootballTeamBadge';
 import {useEffect,useState} from 'react';
 import {nextGame,type Schedule,type Fixture,type Side} from '../../lib/league-fixtures';
 import {footballNameInArabic} from '../../lib/football-names-ar';
@@ -29,7 +30,8 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   const dayKey=(g:Fixture)=>new Date(g.time+10800000).toISOString().slice(0,10);
   const fmt=(time:number,opts:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(ar?'ar-SA-u-ca-gregory':'en-GB',{...opts,timeZone:'Asia/Riyadh'}).format(time);
   const dateLabel=(g:Fixture)=>fmt(g.time,{weekday:'long',day:'numeric',month:'long'});
-  const name=(s:string)=>ar?footballNameInArabic(s)||s:s;
+  const labels=new Map(data.games.flatMap(g=>[g.home,g.away]).map(s=>[s.name,s.arabic] as const));
+  const name=(s:string)=>ar?labels.get(s)||footballNameInArabic(s)||s:s;
   const clubs=[...new Set(data.games.flatMap(g=>[g.home.name,g.away.name]))].sort((a,b)=>name(a).localeCompare(name(b)));
   const games=data.games.filter(g=>!club||g.home.name===club||g.away.name===club);
   const next=nextGame(games,now);
@@ -43,12 +45,12 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   const group=games.filter(g=>key(g)===active);
   const label=(k:string)=>rounds?t('الجولة ','Round ')+k:dateLabel(games.find(g=>key(g)===k)!);
   const upcoming=next.time>=now||next.state==='live';
-  const heading=next.state==='live'?t('مباشر الآن','Live now'):upcoming?t('أقرب مباراة','Next match'):t('آخر مباراة متاحة','Last available match');
+  const heading=next.state==='live'?t('مباشر الآن','Live now'):upcoming?t('المباراة القادمة','Next match'):t('آخر مباراة متاحة','Last available match');
   const field='min-w-0 rounded-xl border border-emerald-600/30 px-2 py-2 font-bold text-xs '+(dark?'bg-[#192823]':'bg-white');
   function side(s:Side,home:boolean){
     return <div className={'flex min-w-0 items-center gap-1.5 '+(home?'justify-end text-end':'flex-row-reverse justify-end text-start')}>
       <bdi className="text-xs font-bold break-words min-w-0">{name(s.name)}</bdi>
-      {s.logo&&<img src={s.logo} alt="" loading="lazy" className="h-6 w-6 shrink-0 object-contain" onError={e=>{e.currentTarget.hidden=true}}/>}
+      <FootballTeamBadge name={name(s.name)} logo={s.logo} size={26}/>
     </div>;
   }
   function row(g:Fixture){
@@ -66,7 +68,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   }
   return <section className={shell}>
     <div className="flex items-center justify-between gap-2 px-3 py-2">
-      <div className="font-bold text-xs">{compact?heading+(rounds?' · '+label(active):''):t('مباريات الدوري','League matches')}</div>
+      <div className="font-bold text-xs">{compact?(rounds&&upcoming&&next.state!=='live'?t('الجولة القادمة','Next round')+' · '+active:heading+(rounds?' · '+label(active):'')):t('مباريات الدوري','League matches')}</div>
       {compact?<button type="button" className="rounded-lg bg-emerald-700 text-white px-3 py-2 text-xs font-bold" onClick={open}>{rounds?t('عرض الجولة','View round'):t('كل المباريات','All matches')}</button>:
       <button type="button" className="text-xs font-bold underline underline-offset-4" onClick={()=>{setClub('');choose('');setMode('round')}}>{upcoming&&numbered?t('الجولة القادمة','Next round'):heading}</button>}
     </div>
@@ -88,6 +90,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
       {!numbered&&<p className="text-xs opacity-75">{t('أرقام الجولات غير متاحة من المصدر. المباريات مرتبة حسب التاريخ.','Round numbers unavailable. Showing match dates.')}</p>}
     </div>}
     {data.partial&&<p className="px-3 text-xs">{t('بعض فترات الموسم غير متاحة.','Partial season coverage.')}</p>}
+    {data.snapshot&&<p className="px-3 pb-2 text-[11px] opacity-75">{t('جدول محفوظ في 26 ديسمبر 2026 · المواعيد قابلة للتغيير','Saved 26 Dec 2026 · Dates subject to change')}</p>}
     <div aria-live="polite">{(compact?[next]:group).map((g,i)=><div key={g.id}>
       {(i===0||dayKey(group[i-1])!==dayKey(g))&&<div className="bg-emerald-600/10 text-xs font-bold px-3 py-2">{dateLabel(g)}</div>}
       {row(g)}

@@ -2,12 +2,12 @@ export const domestic: Record<string, [number,number]> = {
   'ksa.1':[536,307], 'eng.1':[47,39], 'esp.1':[87,140],
   'ita.1':[55,135], 'ger.1':[54,78], 'fra.1':[53,61],
 };
-export type Side = {name:string; logo:string};
+export type Side = {name:string; arabic?:string; logo:string};
 export type Fixture = {
   id:string; time:number; round:number|null; home:Side; away:Side;
   state:'final'|'pre'|'live'|'postponed'|'cancelled'|'tbd'; score:string|null;
 };
-export type Schedule = {games:Fixture[]; source:string; season:number; partial:boolean};
+export type Schedule = {games:Fixture[]; source:string; season:number; partial:boolean; snapshot?:boolean};
 export function roundNumber(value:unknown):number|null {
   const match = String(value ?? '').trim().match(/^(?:(?:Regular Season -|Round|Gameweek|Matchday)\s*)?(\d{1,2})$/i);
   return match && +match[1]>0 && +match[1]<=60 ? +match[1] : null;

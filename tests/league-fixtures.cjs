@@ -1,0 +1,61 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const ts=require('typescript'),fs=require('node:fs'),vm=require('node:vm');
+const lib={};
+function compile(path){return ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText}
+vm.runInNewContext(compile('lib/league-fixtures.ts'),{exports:lib});
+const {normalize,roundNumber,nextGame}=lib;
+const fixture=(id,round,utcTime,status={})=>({id,round,home:{name:'Home',score:0},away:{name:'Away',score:0},status:{utcTime,...status}});
+const season=2026,now=Date.parse('2026-12-26T10:00Z');
+const past=fixture(1,12,'2026-12-21T15:00Z',{finished:true,scoreStr:'2 - 0'});
+const future=fixture(2,'13','2026-12-28T15:00Z');
+test('only explicit numeric rounds, no inference for cup or date',()=>{
+  assert.equal(roundNumber('Regular Season - 19'),19);
+  for(const s of [null,0,'Semi-finals','2026-12-31'])assert.equal(roundNumber(s),null);
+});
+test('chronological season, ids deduplicated, no fabricated prematch draw',()=>{
+  const games=normalize([future,past,past,fixture(3,1,'2025-07-10T01:00Z')],'FotMob',season);
+  assert.equal(games.length,2);assert.equal(games[0].score,'2 - 0');
+  assert.equal(games[1].score,null);assert.equal(nextGame(games,now).round,13);
+});
+test('postponement and cancellation do not replace next match',()=>{
+  const games=normalize([fixture(3,11,'2026-12-27T10:00Z',{postponed:true}),fixture(4,12,'2026-12-27T16:00Z',{cancelled:true}),future],'FotMob',season);
+  assert.equal(nextGame(games,now).id,'2');
+});
+test('no future match selects latest completed game',()=>{
+  assert.equal(nextGame(normalize([past],'FotMob',season),now).id,'1');
+});
+test('API Football supports round labels and real goalless draws',()=>{
+  const [game]=normalize([{fixture:{id:15,date:past.status.utcTime,status:{short:'FT'}},league:{round:'Regular Season - 8'},teams:{home:past.home,away:past.away},goals:{home:0,away:0}}],'API-Football',season);
+  assert.equal(game.score,'0 - 0');assert.equal(game.round,8);
+});
+test('ESPN fallback preserves home order and leaves unknown round empty',()=>{
+  const [game]=normalize([{id:55,date:future.status.utcTime,status:{type:{state:'pre'}},competitions:[{competitors:[{homeAway:'away',team:past.away},{homeAway:'home',team:past.home}]}]}],'ESPN',season);
+  assert.equal(game.round,null);assert.equal(game.home.name,'Home');assert.equal(game.score,null);
+});
+const dates={};
+vm.runInNewContext(compile('lib/season-calendar.ts'),{
+  exports:dates,require:id=>({default:require('../lib/'+id.slice(2))}),
+  fetch:async()=>({ok:false}),AbortSignal,Intl,Date
+});
+for(const [league,teams,first] of [['ksa.1',18,17],['eng.1',20,17],['esp.1',20,18],['ita.1',20],['ger.1',18],['fra.1',18]]){
+  test(league+' fallback covers every round with no duplicate pairings',async()=>{
+    const {games}=await dates.calendar(league,2026);
+    assert.equal(games.length,teams*(teams-1));
+    assert.equal(new Set(games.map(g=>g.id)).size,games.length);
+    for(let i=1;i<=2*(teams-1);i++){
+      const items=games.filter(g=>g.round===i);
+      assert.equal(items.length,teams/2);
+      assert.equal(new Set(items.flatMap(g=>[g.home.name,g.away.name])).size,teams);
+    }
+    assert.ok(games.every(g=>Number.isFinite(g.time)));
+    if(first)assert.equal(nextGame(games,now).round,first);
+    assert.equal(await dates.calendar(league,2027),undefined);
+  });
+}
+test('kickoffs respect Riyadh, London and Madrid local time',async()=>{
+  for(const [league,time] of [['ksa.1','2026-12-31T13:10Z'],['eng.1','2026-12-26T12:30Z'],['esp.1','2027-01-02T13:00Z']]){
+    const {games}=await dates.calendar(league,2026);
+    assert.equal(nextGame(games,now).time,Date.parse(time));
+  }
+});

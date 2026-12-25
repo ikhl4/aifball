@@ -1,3 +1,4 @@
+import {calendar} from '../../../lib/season-calendar';
 import {NextResponse} from 'next/server';
 import {domestic,normalize,type Schedule} from '../../../lib/league-fixtures';
 
@@ -14,6 +15,7 @@ export async function GET(req:Request){
   const now=new Date(Date.now()+10800000);
   const season=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
   const send=(data:Schedule)=>NextResponse.json(data,{headers:{'Cache-Control':'public, s-maxage=120, stale-while-revalidate=60'}});
+  const reserve=calendar(league,season);
   let fallback:Schedule|undefined;
   try{
     const data=await json('https://www.fotmob.com/api/data/leagues?id='+fot);
@@ -31,9 +33,11 @@ export async function GET(req:Request){
     const games=normalize(data?.response,'API-Football',season);
     if(games.length&&games.every(g=>g.round!==null))return send({games,source:'API-Football',season,partial:false});
   }catch{}
+  const backup=await reserve;
+  if(backup)return send(backup);
   if(fallback?.games.some(g=>g.time>=Date.now()))return send(fallback);
-  const ranges=[season+'0701-'+season+'1031',season+'1101-'+(season+1)+'0229',(season+1)+'0301-'+(season+1)+'0630'];
-  ranges[1]=season+'1101-'+(season+1)+'02'+new Date(Date.UTC(season+1,2,0)).getUTCDate();
+  const februaryEnd=new Date(Date.UTC(season+1,2,0)).getUTCDate();
+  const ranges=[season+'0701-'+season+'1031',season+'1101-'+(season+1)+'02'+februaryEnd,(season+1)+'0301-'+(season+1)+'0630'];
   const boards=await Promise.allSettled(ranges.map(async dates=>{
     const data=await json('https://site.api.espn.com/apis/site/v2/sports/soccer/'+league+'/scoreboard?dates='+dates+'&limit=500');
     if(!Array.isArray(data?.events))throw Error('Missing events');

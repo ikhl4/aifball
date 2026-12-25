@@ -1,0 +1,51 @@
+// Server-only fallback. Rows contain round, local calendar date, local time,
+// home and away team indexes, and a recorded final score when available.
+// 2026-12-26: openfootball/football.json (public domain), LaLiga matchday 18
+// https://www.laliga.com/iframes/external-consumer-broadcast
+// https://darbah.com/en/league/saudi-pro-league/{fixtures,results}/
+// SPL matchweeks 17–21 and rescheduled kickoffs:
+// https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf
+// https://images.spl.com.sa/image/private/fl_attachment/prd/vlgfrdr1pjmfzlpo3ezi.pdf
+import sa from './fixtures-2026/ksa.1.json';
+import en from './fixtures-2026/eng.1.json';
+import es from './fixtures-2026/esp.1.json';
+import it from './fixtures-2026/ita.1.json';
+import de from './fixtures-2026/ger.1.json';
+import fr from './fixtures-2026/fra.1.json';
+import type {Schedule,Fixture} from './league-fixtures';
+const sets:Record<string,typeof sa>={'ksa.1':sa,'eng.1':en,'esp.1':es,'ita.1':it,'ger.1':de,'fra.1':fr};
+const feeds:Record<string,string>={'eng.1':'en','esp.1':'es','ger.1':'de','fra.1':'fr','ita.1':'it'};
+export async function calendar(league:string,season:number):Promise<Schedule|undefined>{
+  const set=sets[league];
+  if(!set||season!==2026)return;
+  const {names,ar,rows}=set;
+  const saudi=league==='ksa.1';
+  const zone=saudi?'Asia/Riyadh':league==='eng.1'?'Europe/London':'Europe/Madrid';
+  const clock=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23'});
+  const updated=new Map<string, {date:string;time?:string;score?:{ft?:number[]}}>();
+  if(feeds[league])try{
+    const response=await fetch('https://raw.githubusercontent.com/openfootball/football.json/master/2026-27/'+feeds[league]+'.1.json',
+      {next:{revalidate:3600},signal:AbortSignal.timeout(3500)});
+    if(response.ok){
+      const list=await response.json();
+      for(const x of list.matches) if(/^202[67]-\d\d-\d\d$/.test(x?.date)&&Number.isFinite(Date.parse(x.date)))
+        updated.set(x.team1+'|'+x.team2,x);
+    }
+  }catch{/* Keep the dated calendar when the remote feed is unavailable. */}
+  const side=(i:number)=>({name:names[i],arabic:ar[i],logo:''});
+  const games:Fixture[]=rows.map(([round,day,kickoff,h,a,ft])=>{
+    const home=side(+h), away=side(+a);
+    const update=updated.get(home.name+'|'+away.name);
+    const hasTime=/^([01]\d|2[0-3]):[0-5]\d$/.test(update?.time||'');
+    const date=update && (hasTime||!kickoff)?update.date:String(day);
+    const local=hasTime?update!.time!:String(kickoff);
+    const offset=Number(clock.format(new Date(date+'T12:00Z')))-12;
+    const time=local?Date.parse(date+'T'+local+'Z')-offset*3600000:Date.parse(date+'T20:59:59Z');
+    const result=update?.score?.ft;
+    const score=result?.length===2&&result.every(n=>Number.isInteger(n)&&n>=0)?result.join('-'):String(ft);
+    const final=!!score&&time<Date.now();
+    return {id:league+'-'+h+'-'+a,round:+round,time,home,away,
+      state:final?'final':local?'pre':'tbd',score:final?score.replace('-',' - '):null} as Fixture;
+  }).sort((a,b)=>a.time-b.time);
+  return {games,season,partial:false,source:saudi?'SPL · Darbah':league==='esp.1'?'OpenFootball · LaLiga':'OpenFootball',snapshot:updated.size===0};
+}
