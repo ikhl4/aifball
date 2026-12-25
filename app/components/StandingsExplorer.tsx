@@ -4,6 +4,8 @@ import { footballDisplayName } from '../../lib/match-display-ar';
 import { useEffect, useState } from 'react';
 import { COMPETITIONS } from '../../lib/competitions';
 import type { AppLanguage } from '../../lib/app-language';
+import LeagueFixtures from './LeagueFixtures';
+import { domestic } from '../../lib/league-fixtures';
 import LeagueDashboard from './LeagueDashboard';
 import OtherSportsRankings from './OtherSportsRankings';
 import { footballNameInArabic } from '../../lib/football-names-ar';
@@ -12,14 +14,14 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
   const t = (ar: string, en: string) => language === 'ar' ? ar : en;
   const [league, setLeague] = useState('ksa.1');
   const [otherSports, setOtherSports] = useState(false);
-  const [tab, setTab] = useState<'standings' | 'goals' | 'assists'>('standings');
+  const [tab, setTab] = useState<'standings' | 'fixtures' | 'goals' | 'assists'>('standings');
   const [leaders, setLeaders] = useState<{id:number; name:string; team:string; photo:string|null; logo:string|null; value:number}[]>([]);
   const [leadersStatus, setLeadersStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [leaderSource, setLeaderSource] = useState('');
   const [showAll, setShowAll] = useState(false);
   const selectedCompetition = COMPETITIONS[league];
   useEffect(() => {
-    if (otherSports || tab === 'standings') return;
+    if (otherSports || tab === 'standings' || tab === 'fixtures') return;
     const controller = new AbortController();
     setLeaders([]); setLeaderSource(''); setShowAll(false); setLeadersStatus('loading');
     fetch('/api/football-leaders?league=' + encodeURIComponent(league) + '&kind=' + tab, { signal: controller.signal })
@@ -46,18 +48,19 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
           className={`rounded-xl border px-2 py-1.5 sm:py-2.5 text-xs font-bold sm:text-sm ${otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('🏀 الرياضات الأخرى','🏀 Other sports')}</button>
       </div>
       {otherSports ? <OtherSportsRankings language={language}/> : <>
-      <div role="tablist" aria-label={t('إحصائيات كرة القدم','Football statistics')} className="grid grid-cols-3 gap-1.5">
+      <div role="tablist" aria-label={t('إحصائيات كرة القدم','Football statistics')} className={domestic[league]?"grid grid-cols-4 gap-1":"grid grid-cols-3 gap-1.5"}>
         {([
           ['standings','الترتيب','Standings'],
+          ['fixtures','المباريات','Matches'],
           ['goals','الهدافين','Top scorers'],
           ['assists','صناع اللعب','Top assists']
-        ] as const).map(([id,ar,en]) =>
+        ] as const).filter(([id])=>id!=='fixtures'||domestic[league]).map(([id,ar,en]) =>
           <button key={id} role="tab" type="button" aria-selected={tab===id} onClick={()=>{setTab(id);setShowAll(false);}}
             className={`min-h-8 sm:min-h-10 rounded-lg border px-1 py-1 sm:py-2 text-xs font-bold ${tab===id?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t(ar,en)}</button>)}
       </div>
       <label className="block text-sm font-bold">
         {t('اختر البطولة', 'Choose a competition')}
-        <select value={league} onChange={event => setLeague(event.target.value)}
+        <select value={league} onChange={event => {setLeague(event.target.value); if(tab==='fixtures'&&!domestic[event.target.value])setTab('standings')}}
           className={`mt-1 block w-full p-2 sm:p-3 rounded-xl border ${isDark ? 'bg-[#1a1c1e] text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'}`}>
           {(['club', 'national'] as const).map(kind => (
             <optgroup key={kind} label={kind === 'club' ? t('بطولات الأندية', 'Club competitions') : t('بطولات المنتخبات', 'International competitions')}>
@@ -68,7 +71,9 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
           ))}
         </select>
       </label>
-      {tab === 'standings' ? <>
+      {domestic[league] && (tab==='fixtures'||tab==='standings') &&
+        <LeagueFixtures key={league+tab} league={league} ar={language==='ar'} dark={isDark} compact={tab==='standings'} open={()=>setTab('fixtures')}/>}
+      {tab === 'fixtures' ? null : tab === 'standings' ? <>
         <p className="text-xs text-gray-500 leading-relaxed">{t('الترتيب حسب آخر موسم متاح، ويعرض مجموعات بطولات المنتخبات والتصفيات.', 'Standings use the latest available season and show competition groups.')}</p>
         {selectedCompetition?.searchOnly && !selectedCompetition.standingsSource ? (
           <section className={`rounded-xl border p-3 space-y-2 ${isDark?'border-emerald-900 bg-[#111b16]':'border-emerald-200 bg-emerald-50'}`}>
