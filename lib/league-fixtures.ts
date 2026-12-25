@@ -30,7 +30,7 @@ export function roundNumber(value:unknown):number|null {
 export function nextGame(games:Fixture[], now:number) {
   return games.find(g=>g.state==='live') ||
     games.find(g=> (g.state==='pre'||g.state==='tbd') && g.time>=now) ||
-    games.filter(g=>g.state==='final').slice(-1)[0] || games.filter(g=>g.time<now).slice(-1)[0] || games[0];
+    games.filter(g=>g.time<now&&g.state!=='cancelled'&&g.state!=='postponed').slice(-1)[0] || games[0];
 }
 function team(t:any, fot=false):Side {
   const logo = fot && Number(t?.id)>0 ? 'https://images.fotmob.com/image_resources/logo/teamlogo/'+Number(t.id)+'.png' : t?.logo;

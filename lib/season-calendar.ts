@@ -17,16 +17,44 @@ import nl from './fixtures-2026/ned.1.json';
 import br from './fixtures-2026/bra.1.json';
 // Published upcoming round only: https://saff.com.sa/Championships/live-399
 import u21 from './fixtures-2026/ksa.jawwy.u21.json';
+import usa from './fixtures-2026/usa.1.json';
+import aus from './fixtures-2026/aus.1.json';
+import tur from './fixtures-2026/tur.1.json';
+import bel from './fixtures-2026/bel.1.json';
+import sco from './fixtures-2026/sco.1.json';
+import jpn from './fixtures-2026/jpn.1.json';
+import arg from './fixtures-2026/arg.1.json';
+import mex from './fixtures-2026/mex.1.json';
+// Additional partial editions, checked 2026-12-26. UTC unless specified.
+// https://fixturedownload.com/sport/football + https://www.mlssoccer.com/playoffs/2026/
+// https://aleagues.com.au/news/a-league-men-preview-what-you-need-to-know-for-matchweek-10/
+// https://www.tff.org/Default.aspx?pageId=198 (weeks 17–19)
+// https://www.proleague.be/jpl-kalender and Belgian club calendars
+// https://spfl.co.uk/league/premiership/fixtures
+// https://www.jleague.jp/j1/match/search-list/ (weeks 21–22)
+// https://www.ligaprofesional.ar/notas/primera/2026/12/12/rosario-central-river-la-gran-final
+// https://www.ligamx.net/ Clausura 2027, weeks 1–2
+const additional:Record<string,[typeof sa,string,string]>={
+  'usa.1':[usa,'MLS · Fixture Download','UTC'],
+  'aus.1':[aus,'A-Leagues · Fixture Download','UTC'],
+  'tur.1':[tur,'TFF','Europe/Istanbul'],
+  'bel.1':[bel,'Pro League','UTC'],
+  'sco.1':[sco,'SPFL','Europe/London'],
+  'jpn.1':[jpn,'J.League','Asia/Tokyo'],
+  'arg.1':[arg,'AFA · LPF','America/Argentina/Buenos_Aires'],
+  'mex.1':[mex,'Liga MX · Clausura','America/Mexico_City'],
+};
 import type {Schedule,Fixture} from './league-fixtures';
 const sets:Record<string,typeof sa>={'ksa.1':sa,'eng.1':en,'esp.1':es,'ita.1':it,'ger.1':de,'fra.1':fr,'por.1':pt,'ned.1':nl,'bra.1':br,'ksa.jawwy.u21':u21};
 const feeds:Record<string,string>={'eng.1':'en','esp.1':'es','ger.1':'de','fra.1':'fr','ita.1':'it','por.1':'pt','ned.1':'nl','bra.1':'br'};
 export async function calendar(league:string,season:number):Promise<Schedule|undefined>{
-  const set=sets[league];
+  const extra=additional[league];
+  const set=sets[league]??extra?.[0];
   if(!set||season!==2026)return;
   const {names,ar,rows}=set;
   const saudi=league==='ksa.1';
   const youth=league==='ksa.jawwy.u21';
-  const zone=league==='bra.1'?'America/Sao_Paulo':league==='por.1'?'Europe/Lisbon':saudi||youth?'Asia/Riyadh':league==='eng.1'?'Europe/London':'Europe/Madrid';
+  const zone=extra?.[2]||(league==='bra.1'?'America/Sao_Paulo':league==='por.1'?'Europe/Lisbon':saudi||youth?'Asia/Riyadh':league==='eng.1'?'Europe/London':'Europe/Madrid');
   const clock=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23'});
   const updated=new Map<string, {date:string;time?:string;score?:{ft?:number[]}}>();
   if(feeds[league])try{
@@ -50,8 +78,8 @@ export async function calendar(league:string,season:number):Promise<Schedule|und
     const result=update?.score?.ft;
     const score=result?.length===2&&result.every(n=>Number.isInteger(n)&&n>=0)?result.join('-'):String(ft);
     const final=!!score&&time<Date.now();
-    return {id:league+'-'+h+'-'+a,round:+round,time,home,away,
+    return {id:league+'-'+day+'-'+h+'-'+a,round:+round||null,time,home,away,
       state:final?'final':local?'pre':'tbd',score:final?score.replace('-',' - '):null} as Fixture;
   }).sort((a,b)=>a.time-b.time);
-  return {games,season,partial:youth,source:youth?'SAFF':saudi?'SPL · Darbah':league==='esp.1'?'OpenFootball · LaLiga':'OpenFootball',snapshot:updated.size===0};
+  return {games,season,partial:youth||!!extra,source:extra?extra[1]:youth?'SAFF':saudi?'SPL · Darbah':league==='esp.1'?'OpenFootball · LaLiga':'OpenFootball',snapshot:updated.size===0};
 }

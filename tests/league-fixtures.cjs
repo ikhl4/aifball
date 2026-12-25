@@ -89,3 +89,19 @@ test('additional saved schedules are distinct and partial youth data stays label
     assert.ok(d.games.every(g=>Number.isFinite(g.time)&&g.round>0));
   }
 });
+test('all domestic leagues remain browsable without upstream services',async()=>{
+  for(const league of Object.keys(lib.domestic)){
+    const d=await dates.calendar(league,2026);
+    assert.ok(d.games.length>0,league);
+    assert.equal(new Set(d.games.map(g=>g.id)).size,d.games.length,league);
+    assert.ok(d.games.every(g=>g.home.name&&g.away.name&&g.home.name!==g.away.name&&Number.isFinite(g.time)),league);
+    assert.ok(d.snapshot);
+    if(['usa.1','aus.1','tur.1','bel.1','sco.1','jpn.1','arg.1','mex.1'].includes(league))assert.ok(d.partial);
+  }
+});
+test('saved international fixtures preserve local kickoffs and knockout rounds',async()=>{
+  for(const [code,iso] of [['mex.1','2027-01-09T01:00:00Z'],['tur.1','2027-01-15T17:00:00Z'],['jpn.1','2027-02-13T04:00:00Z'],['bel.1','2026-12-26T12:30:00Z']]){
+    assert.equal((await dates.calendar(code,2026)).games[0].time,Date.parse(iso),code);
+  }
+  assert.equal((await dates.calendar('arg.1',2026)).games.at(-1).round,null);
+});

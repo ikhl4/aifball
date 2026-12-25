@@ -50,9 +50,8 @@ export async function GET(req:Request){
     }
   }catch{}
   const backup=await reserve;
-  if(backup&&!fallback)return send(backup);
   if(fallback&&(!backup||fallback.games.length>=backup.games.length))return send(fallback);
-  if(backup)return send(backup);
+  if(backup&&!backup.partial)return send(backup);
   const ranges=rangesFor(league,season);
   const boards=await Promise.allSettled(ranges.map(async dates=>{
     const data=await json('https://site.api.espn.com/apis/site/v2/sports/soccer/'+league+'/scoreboard?dates='+dates+'&limit=500');
@@ -60,6 +59,9 @@ export async function GET(req:Request){
     return data.events;
   }));
   const games=normalize(boards.flatMap(b=>b.status==='fulfilled'?b.value:[]),'ESPN',season,league);
-  if(games.length)return send({games,source:'ESPN',season,partial:boards.some(b=>b.status==='rejected')});
+  const missing=boards.some(b=>b.status==='rejected');
+  if(games.length&&(!backup||!missing||games.some(g=>g.time>=Date.now())))
+    return send({games,source:'ESPN',season,partial:missing});
+  if(backup)return send(backup);
   return unavailable();
 }
