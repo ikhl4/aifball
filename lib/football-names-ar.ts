@@ -311,6 +311,44 @@ const ARABIC_NAMES: Record<string, string> = {
   "Gamba Osaka": "غامبا أوساكا",
   "Gladbach": "بوروسيا مونشنغلادباخ",
   "Hamburg": "هامبورغ",
+  "Dundee United": "دندي يونايتد",
+  "Rangers": "رينجرز",
+  "Motherwell": "ماذرويل",
+  "St Johnstone": "سانت جونستون",
+  "St. Johnstone": "سانت جونستون",
+  "Sheffield United": "شيفيلد يونايتد",
+  "Sheffield Wednesday": "شيفيلد وينزداي",
+  "Middlesbrough": "ميدلزبره",
+  "Birmingham City": "برمنغهام سيتي",
+  "Blackburn Rovers": "بلاكبيرن روفرز",
+  "Cardiff City": "كارديف سيتي",
+  "Millwall": "ميلوول",
+  "Lincoln City": "لينكولن سيتي",
+  "Bristol City": "بريستول سيتي",
+  "Stoke City": "ستوك سيتي",
+  "West Ham United": "وست هام يونايتد",
+  "Norwich City": "نورويتش سيتي",
+  "Swansea City": "سوانزي سيتي",
+  "Leicester City": "ليستر سيتي",
+  "Bradford City": "برادفورد سيتي",
+  "Burnley": "بيرنلي",
+  "Oxford United": "أكسفورد يونايتد",
+  "Cambridge United": "كامبريدج يونايتد",
+  "Luton Town": "لوتون تاون",
+  "Huddersfield Town": "هدرسفيلد تاون",
+  "Exeter City": "إكستر سيتي",
+  "Bolton Wanderers": "بولتون واندررز",
+  "Queens Park Rangers": "كوينز بارك رينجرز",
+  "Wolverhampton Wanderers": "وولفرهامبتون واندررز",
+  "West Bromwich Albion": "وست بروميتش ألبيون",
+  "Bristol Rovers": "بريستول روفرز",
+  "Blackpool": "بلاكبول",
+  "Stockport County": "ستوكبورت كاونتي",
+  "Preston North End": "بريستون نورث إند",
+  "Derby County": "ديربي كاونتي",
+  "Portsmouth": "بورتسموث",
+  "Watford": "واتفورد",
+  "Wrexham": "ريكسهام",
   "Hull": "هال سيتي",
   "Ipswich": "إيبسويتش تاون",
   "Jeonbuk": "جيونبوك هيونداي",
@@ -599,8 +637,17 @@ export function footballNameForSearch(name: string): string {
   return names?.length === 1 ? names[0] : name;
 }
 
+// Provider display names must not make existing Arabic-to-English hints ambiguous.
+const DISPLAY_ALIASES = new Map([
+  ['hull city', 'Hull'],
+  ['ipswich town', 'Ipswich'],
+  ['leeds united', 'Leeds'],
+]);
+
 export function footballNameInArabic(name: string): string | null {
-  return NORMALIZED_NAMES.get(normalizeName(name)) || null;
+  const key = normalizeName(name);
+  const alias = DISPLAY_ALIASES.get(key);
+  return NORMALIZED_NAMES.get(key) || (alias && ARABIC_NAMES[alias]) || null;
 }
 
 export function footballGroupInArabic(name: string): string {
