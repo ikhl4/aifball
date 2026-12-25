@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createInflightRequests } from '../../../lib/inflight-request';
 import { matchFilterState } from '../../../lib/live-match-filters';
 import { footballLeagues, type FootballEvent } from '../../../lib/football-scoreboard';
 
@@ -6,7 +7,9 @@ export const maxDuration = 20;
 
 const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=25, stale-while-revalidate=25' };
 
-async function scoreboard(league: string, date: string) {
+const shareScoreboard = createInflightRequests<any>();
+function scoreboard(league: string, date: string) {
+ return shareScoreboard(league+':'+date,async()=>{
   const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${date}&limit=300`, {
     next: { revalidate: 25 }, signal: AbortSignal.timeout(8500),
   });
@@ -14,6 +17,7 @@ async function scoreboard(league: string, date: string) {
   const data = await response.json();
   if (!Array.isArray(data?.events)) throw new Error('Invalid scoreboard');
   return data;
+ });
 }
 
 export async function GET(request: Request) {
