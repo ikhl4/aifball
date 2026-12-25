@@ -11,7 +11,7 @@ import { buildSingleMatchHighlights } from '../../../lib/single-match-highlights
 import { historyMode, FOOTBALL_HISTORY_RULES, DOCUMENTARY_REQUEST_RULES, presentHistoryAnswer } from '../../../lib/football-history';
 import { resolveDatedMatchReport, requestedReportPlayer } from '../../../lib/dated-match-report';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
-import { requestedTeam, latestVerifiedMatch, latestMatchText } from '../../../lib/latest-match';
+import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
 import { isDetailedMatchQuery, withMatchReportPresentation, withMatchConversationContext } from '../../../lib/match-report-prompt';
 import { isAnalysisRequest } from '../../../lib/analysis-story';
@@ -279,9 +279,13 @@ export async function POST(req: Request) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
       // Never send a recognized latest-match question to a second, slow Dify
       // discovery path after a provider failure.
-      const answer = found.match
-        ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\\n\\n**تنبيه:** بعض البطولات لم تستجب؛ هذه أحدث نتيجة عُثر عليها، وليست بالضرورة آخر مباراة في جميع البطولات.')
-        : 'تعذر استرجاع نتيجة مكتملة حديثة لـ' + directTeam + ' من مصدر المباريات حالياً. لا توجد نتيجة مؤكدة يمكن عرضها.';
+      const answer = found.rejected
+        ? 'بيانات أحدث مباراة لـ' + directTeam + ' ناقصة أو متعارضة، لذلك تعذّر تأكيد النتيجة. لن أعرض نتيجة أقدم على أنها الأحدث.'
+        : found.match
+          ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\n\n**تنبيه:** بعض البطولات لم تستجب؛ هذه أحدث نتيجة عُثر عليها، وليست بالضرورة آخر مباراة في جميع البطولات.')
+          : found.complete
+            ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
+            : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
       console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
       const events = [{event:'message',answer,conversation_id},{event:'message_end',conversation_id}];
       return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
@@ -289,7 +293,7 @@ export async function POST(req: Request) {
       });
     }
     // Direct, bounded ESPN lookup for explicit latest-match questions. Fallback to Dify on failure.
-    const latestClub = !english && !hasImage ? latestClubMatchIntent(query) : null;
+    const latestClub = !english && !hasImage && !scopedLatestQuery(query) ? latestClubMatchIntent(query) : null;
     const anyLatestMatch = !hasImage && anyTeamLatestMatchIntent(query);
     // Experimental ESPN path is isolated by default; ordinary questions continue to Dify.
     if (latestClub && (process.env.VERCEL_ENV !== 'production' || process.env.ENABLE_EXPERIMENTAL_ESPN_LATEST_MATCH === 'true')) {
