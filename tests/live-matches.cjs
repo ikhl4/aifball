@@ -151,3 +151,11 @@ test('now and today retain a match still in progress across Riyadh midnight', as
     assert.equal(JSON.stringify(result.data.matches['ksa.1'].map(match => match.id)), JSON.stringify(ids));
   }
 });
+
+test('extended days use Riyadh across year boundaries; reject arbitrary offsets', async () => {
+  const dates=[];
+  const get=route(async url=>{dates.push(new URL(url).searchParams.get('dates'));return response([])});
+  for (const day of ['minus3','minus2','plus2','plus3']) assert.equal((await get(day)).status,200);
+  assert.deepEqual(dates,['20261229','20261230','20270103','20270104']);
+  assert.equal((await get('plus4')).status,400);
+});

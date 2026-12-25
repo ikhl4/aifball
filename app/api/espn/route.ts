@@ -21,14 +21,17 @@ export async function GET(request: Request) {
   const league = searchParams.get('league') || 'ksa.1';
   const dateQuery = searchParams.get('date') || 'today';
   const combined = league === 'all' && searchParams.get('grouped') === '1';
+  const offsets = new Map([['now',0], ['today',0], ['yesterday',-1], ['tomorrow',1],
+    ['minus3',-3], ['minus2',-2], ['plus2',2], ['plus3',3]] as const);
+  const offset = (offsets as ReadonlyMap<string,number>).get(dateQuery);
   if (league.length > 100 || !/^(?:all|[a-z]+(?:\.[a-z0-9_]+)+)$/i.test(league) ||
-      !['now', 'today', 'yesterday', 'tomorrow'].includes(dateQuery)) {
+      offset === undefined) {
     return NextResponse.json({ error: 'الدوري أو التاريخ غير صالح' }, { status: 400 });
   }
 
   const riyadh = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' });
   const today = new Date(riyadh.format(new Date()) + 'T00:00:00Z');
-  today.setUTCDate(today.getUTCDate() + (dateQuery === 'yesterday' ? -1 : dateQuery === 'tomorrow' ? 1 : 0));
+  today.setUTCDate(today.getUTCDate() + offset);
   const day = today.toISOString().slice(0, 10);
   const date = day.replace(/-/g, '');
   const liveOnly = dateQuery === 'now';
@@ -46,7 +49,6 @@ export async function GET(request: Request) {
     // Include previous-day kickoffs still in progress after midnight in Riyadh.
     const codes = footballLeagues.map(([id]) => id);
     const results = await Promise.allSettled(codes.map(async code => {
-      if (!current && code !== 'all') return { events: (await scoreboard(code, date)).events as FootballEvent[], partial: false };
       const days = await Promise.allSettled([scoreboard(code, date), scoreboard(code, previous)]);
       if (days.every(result => result.status === 'rejected')) throw new Error('Scoreboard unavailable');
       return {

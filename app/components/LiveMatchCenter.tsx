@@ -12,7 +12,8 @@ import { matchNameInArabic, matchNumberInArabic } from '../../lib/match-display-
 import { footballGroups, footballLeagues, type FootballBoard, type FootballEvent, type FootballTeam, type ScoresLanguage } from '../../lib/football-scoreboard';
 
 const dateOptions = [
-  ['now', 'الآن', 'Now'], ['yesterday', 'أمس', 'Yesterday'], ['today', 'اليوم', 'Today'], ['tomorrow', 'غدًا', 'Tomorrow'],
+  ['minus3', '', ''], ['minus2', '', ''], ['yesterday', 'أمس', 'Yesterday'],
+  ['today', 'اليوم', 'Today'], ['tomorrow', 'غدًا', 'Tomorrow'], ['plus2', '', ''], ['plus3', '', ''],
 ] as const;
 const englishFilters = { all: 'All', live: 'Live now', scheduled: 'Upcoming', finished: 'Finished' };
 const nationalPriority = new Set(['Argentina', 'Brazil', 'England', 'France', 'Germany', 'Italy', 'Spain', 'Portugal', 'Netherlands', 'Uruguay', 'Egypt', 'Morocco', 'Japan', 'South Korea', 'Qatar', 'Iraq', 'United Arab Emirates', 'Kuwait', 'Jordan']);
@@ -40,7 +41,17 @@ export default function LiveMatchCenter({ isDark = true, language = 'ar' }: { is
 function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: ScoresLanguage }) {
   const ar = language === 'ar';
   const t = (arabic: string, english: string) => ar ? arabic : english;
-  const [date, setDate] = useState<(typeof dateOptions)[number][0]>('today');
+  const [date, setDate] = useState<'now' | (typeof dateOptions)[number][0]>('today');
+  const [riyadhDay, setRiyadhDay] = useState(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date()));
+  useEffect(() => {
+    const clock = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'});
+    const timer = setInterval(() => setRiyadhDay(clock.format(new Date())), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  function chooseDay(id: typeof date) {
+    if (date === id) return;
+    setDate(id); setStatus('all'); setBoard(undefined); setFailed(false); setExpanded(undefined);
+  }
   const liveOnly = date === 'now';
   const autoRefresh = liveOnly || date === 'today';
   const [board, setBoard] = useState<FootballBoard>();
@@ -67,6 +78,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
 
   useEffect(() => {
     const controller = new AbortController();
+    setBoard(undefined); setExpanded(undefined);
     let pending = false;
     const refresh = async () => {
       if (pending) return;
@@ -85,7 +97,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
     void refresh();
     const timer = autoRefresh ? setInterval(refresh, 30000) : undefined;
     return () => { controller.abort(); clearInterval(timer); };
-  }, [date, autoRefresh]);
+  }, [date, autoRefresh, riyadhDay]);
 
   const { all: otherWorld, ...specific } = board?.matches ?? {};
   const matches = { ...specific, 'other-world': otherWorld ?? [] };
@@ -161,11 +173,24 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
 
   return (
     <div className="mx-auto max-w-4xl space-y-2 sm:space-y-4 p-1 pt-2 sm:p-4">
-      <div className="flex flex-wrap gap-2">
-        {dateOptions.map(([id, label, english]) => <button type="button" key={id} className={chip(date === id)} aria-pressed={date === id} onClick={() => {
-          if (id === date) return;
-          setDate(id); setBoard(undefined); setFailed(false); setExpanded(undefined);
-        }}>{t(label, english)}</button>)}
+      <div role="group" aria-label={t('تاريخ المباريات','Match date')} className="grid grid-cols-7 gap-1">
+        {dateOptions.map(([id,label,english],i) => {
+          const day = new Date(riyadhDay+'T12:00:00Z');
+          day.setUTCDate(day.getUTCDate()+i-3);
+          const locale = ar ? 'ar-SA-u-ca-gregory' : 'en-GB';
+          const format = (options:Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale,{...options,timeZone:'Asia/Riyadh'}).format(day);
+          const title = t(label,english) || format({weekday:'short'});
+          return <button type="button" key={id} onClick={()=>chooseDay(id)} aria-pressed={date===id}
+            aria-label={title+' '+format({dateStyle:'long'})}
+            className={`min-w-0 rounded-xl border py-2 text-center leading-tight ${date===id?'bg-emerald-700 text-white border-emerald-700':'border-emerald-600/25'}`}>
+            <span className="block text-[10px] sm:text-xs">{title}</span>
+            <bdi className="block mt-1 text-sm font-bold">{format({day:'numeric'})}</bdi>
+          </button>;
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={chip(liveOnly)} aria-pressed={liveOnly} onClick={()=>chooseDay('now')}>{t('الآن','Now')}</button>
+        <span className="text-xs opacity-80">{new Intl.DateTimeFormat(ar?'ar-SA-u-ca-gregory':'en-GB',{timeZone:'Asia/Riyadh',dateStyle:'medium'}).format(new Date(Date.parse(riyadhDay+'T12:00:00Z')+(liveOnly?0:dateOptions.findIndex(d=>d[0]===date)-3)*86400000))}</span>
         <button type="button" className={chip(favoriteOnly)} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly(!favoriteOnly)}>{t('فرق مفضلة', 'Favorite teams')}</button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">

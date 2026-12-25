@@ -1,0 +1,46 @@
+import {NextResponse} from 'next/server';
+import {domestic,normalize,type Schedule} from '../../../lib/league-fixtures';
+
+export const maxDuration=25;
+async function json(url:string,headers:Record<string,string>={}){
+  const response=await fetch(url,{headers:{Accept:'application/json',...headers},next:{revalidate:300},signal:AbortSignal.timeout(6500)});
+  if(!response.ok) throw Error('Schedule unavailable');
+  return response.json();
+}
+export async function GET(req:Request){
+  const league=new URL(req.url).searchParams.get('league')||'';
+  if(!Object.prototype.hasOwnProperty.call(domestic,league))return NextResponse.json({error:'Unsupported competition'},{status:400});
+  const [fot,api]=domestic[league];
+  const now=new Date(Date.now()+10800000);
+  const season=now.getUTCFullYear()-(now.getUTCMonth()<6?1:0);
+  const send=(data:Schedule)=>NextResponse.json(data,{headers:{'Cache-Control':'public, s-maxage=120, stale-while-revalidate=60'}});
+  let fallback:Schedule|undefined;
+  try{
+    const data=await json('https://www.fotmob.com/api/data/leagues?id='+fot);
+    const games=normalize(data?.matches?.allMatches,'FotMob',season);
+    if(games.length){
+      fallback={games,source:'FotMob',season,partial:false};
+      if(games.every(g=>g.round!==null)&&games.some(g=>g.time>=Date.now()))return send(fallback);
+    }
+  }catch{}
+  const direct=process.env.API_SPORTS_KEY, rapid=process.env.RAPIDAPI_KEY;
+  if(direct||rapid)try{
+    const host=direct?'v3.football.api-sports.io':'api-football-v1.p.rapidapi.com';
+    const data=await json('https://'+host+'/fixtures?league='+api+'&season='+season,
+      direct?{'x-apisports-key':direct}:{'x-rapidapi-key':rapid!,'x-rapidapi-host':host});
+    const games=normalize(data?.response,'API-Football',season);
+    if(games.length&&games.every(g=>g.round!==null))return send({games,source:'API-Football',season,partial:false});
+  }catch{}
+  if(fallback?.games.some(g=>g.time>=Date.now()))return send(fallback);
+  const ranges=[season+'0701-'+season+'1031',season+'1101-'+(season+1)+'0229',(season+1)+'0301-'+(season+1)+'0630'];
+  ranges[1]=season+'1101-'+(season+1)+'02'+new Date(Date.UTC(season+1,2,0)).getUTCDate();
+  const boards=await Promise.allSettled(ranges.map(async dates=>{
+    const data=await json('https://site.api.espn.com/apis/site/v2/sports/soccer/'+league+'/scoreboard?dates='+dates+'&limit=500');
+    if(!Array.isArray(data?.events))throw Error('Missing events');
+    return data.events;
+  }));
+  const games=normalize(boards.flatMap(b=>b.status==='fulfilled'?b.value:[]),'ESPN',season);
+  if(games.length)return send({games,source:'ESPN',season,partial:boards.some(b=>b.status==='rejected')});
+  if(fallback)return send(fallback);
+  return NextResponse.json({error:'No schedule available'},{status:503});
+}
