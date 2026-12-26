@@ -12,7 +12,7 @@ const aliases: Record<string,string[]> = {
 };
 export function scopedLatestQuery(query:string):boolean {
   const q = norm(query);
-  return /(?:سيدات|نسائي|رجال تحت|شباب ريال|للشباب|ناشئات|نساء|كاستيا|مواجهات|بين |دوري |كاس |كأس |الموسم الماضي|عام |20[0-9]{2}|[٠-٩]{4}|ناشئين|الشباب تحت|رديف|تحت\s*[0-9٠-٩]|السكندري|المصري|السوداني|طرابلس|ضد|أمام|امام|في دوري|في كاس|في الدوري|في الكاس|مباريات|هداف|اهداف|سجل|بطولة|\b(?:women|youth|reserves|against|vs|u\s?\d{2}|matches|goals)\b)/iu.test(q)
+  return /(?:سيدات|نسائي|رجال تحت|شباب ريال|للشباب|ناشئات|نساء|كاستيا|مواجهات|بين |دوري |كاس |كأس |الموسم الماضي|عام |20[0-9]{2}|[٠-٩]{4}|ناشئين|الشباب تحت|رديف|تحت\s*[0-9٠-٩]|السكندري|المصري|السوداني|طرابلس|ام درمان|الليبي|التونسي|الاردني|الاماراتي|القطري|البحريني|الكويتي|دبي|بنغازي|المنستيري|السوري|الجزايري|الجزائري|الاحمر|العراقي|المغربي|omdurman|alexandria|egypt|sudan|libya|dubai|qatar|ضد|أمام|امام|في دوري|في كاس|في الدوري|في الكاس|مباريات|هداف|اهداف|سجل|بطولة|\b(?:women|youth|reserves|against|vs|u\s?\d{2}|matches|goals)\b)/iu.test(q)
     || /(?:اخر|احدث|last|latest)\s*[0-9٠-٩]/i.test(q);
 }
 export function requestedTeam(query:string):string|null {
@@ -20,7 +20,11 @@ export function requestedTeam(query:string):string|null {
  const q=norm(query);
  if(!/(?:آخر|اخر|احدث|أحدث|last|latest)/i.test(query)||!/(?:مباراة|مباريات|لقاء|مواجهة|نتيجة|match|game|result)/i.test(query))return null;
  if(/(?:ملخص|تحليل|تشكيل|احصائيات|إحصائيات|فيديو|القادم|القادمة|next|highlights)/i.test(query))return null;
- const found=Object.entries(aliases).filter(([,names])=>names.some(n=>q.includes(norm(n))));
+ const found=Object.entries(aliases).filter(([,names])=>names.some(n=>{
+   const name=norm(n);
+   return (' '+q+' ').includes(' '+name+' ') || (' '+q+' ').includes(' ل'+name+' ') ||
+     (name.startsWith('ال') && (' '+q+' ').includes(' ل'+name.slice(1)+' '));
+ }));
  if(found.length===1)return found[0][0];
  // Arbitrary team names are not silently guessed from conversational prose.
  return null;
@@ -115,4 +119,3 @@ export function latestMatchText(team:string,m:Match):string {
  const day=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',year:'numeric',month:'long',day:'numeric'}).format(new Date(m.date));
  return '**آخر مباراة مكتملة عُثر عليها — '+team+'**\n\n**'+m.home+' '+m.homeScore+' – '+m.awayScore+' '+m.away+'**\n\n**البطولة:** '+m.competition+'\n\n**التاريخ:** '+day+'\n\n**المصدر:** ESPN · نتيجة مكتملة ضمن البطولات التي تم فحصها.';
 }
-

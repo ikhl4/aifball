@@ -114,15 +114,22 @@ async function apiFootballLeaders(league: string, kind: 'goals'|'assists', seaso
   if (!response.ok) { console.warn('[Leaders] API-Football unavailable',{league,kind,status:response.status});return []; }
   const raw=record(await response.json());
   if (Object.keys(record(raw.errors)).length || !Array.isArray(raw.response)) return [];
-  return normalizeApiFootball(array(raw.response),kind);
+  return normalizeApiFootball(array(raw.response),kind,leagueId,season);
 }
-function normalizeApiFootball(items: unknown[], kind:'goals'|'assists'):Leader[] {
+function normalizeApiFootball(items: unknown[], kind:'goals'|'assists',leagueId:number,season:number):Leader[] {
   const output:Leader[]=[];
   for(const entry of items){
-    const row=record(entry), player=record(row.player), stats=record(array(row.statistics)[0]);
+    const row=record(entry), player=record(row.player);
+    const matching=array(row.statistics).map(record).filter(stat=>{
+      const competition=record(stat.league);
+      return number(competition.id)===leagueId && number(competition.season)===season;
+    });
+    // A split across clubs needs a verified aggregate, not the first club's total.
+    if(matching.length!==1)return [];
+    const stats=matching[0];
     const goals=record(stats.goals), team=record(stats.team);
     const id=number(player.id), value=number(goals[kind==='goals'?'total':'assists']),name=str(player.name);
-    if(id===null || value===null || !name || !Number.isInteger(value)) continue;
+    if(id===null || !Number.isSafeInteger(id) || id<=0 || value===null || value<0 || !name || !Number.isSafeInteger(value) || output.some(p=>p.id===id)) return [];
     const photo=str(player.photo),logo=str(team.logo);
     output.push({id,name,value,team:str(team.name),photo:photo.startsWith('https://')?photo:null,logo:logo.startsWith('https://')?logo:null});
   }
@@ -132,8 +139,8 @@ export async function GET(request: Request) {
   const params=new URL(request.url).searchParams;
   const league=params.get('league')||'ksa.1';
   const kind=params.get('kind');
-  if (!(league in fotmobIds) || (kind!=='goals' && kind!=='assists')) return NextResponse.json({error:'Unsupported competition',players:[]},{status:400});
-  const now=new Date(), year=now.getUTCFullYear();
+  if (!Object.prototype.hasOwnProperty.call(fotmobIds,league) || (kind!=='goals' && kind!=='assists')) return NextResponse.json({error:'Unsupported competition',players:[]},{status:400});
+  const now=new Date(Date.now()+10800000), year=now.getUTCFullYear();
   const season=league==='usa.1'?year:(now.getUTCMonth()<6?year-1:year);
   try{
     const players=await fotmobLeaders(league,kind,season);

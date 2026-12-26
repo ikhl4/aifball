@@ -1,0 +1,70 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const load=require('./helpers/load-ts.cjs');
+const {footballIntent:parse,rankingAnswer, scheduleAnswer}=load()('lib/football-answers.ts');
+const {resolveStandingsRequest}=load()('lib/competitions.ts');
+const {requestedTeam}=load()('lib/latest-match.ts');
+const now=Date.parse('2026-12-26T21:15Z');
+const game={id:'10',home:{name:'Al Hilal',arabic:'الهلال'},away:{name:'Al Nassr',arabic:'النصر'},time:now+60000,state:'pre',score:null,round:17};
+const schedule={source:'Test',season:2026,games:[game],partial:false};
+test('league questions route by metric, relative day, Arabic numeral and Saudi wording',()=>{
+  assert.equal(parse('متى يلعب الهلال في دوري روشن؟').team,'الهلال');
+  assert.equal(parse('متى مباراة الهلال القادمة في الدوري السعودي؟').team,'الهلال');
+  assert.equal(parse('جدول الجولة القادمة لدوري روشن').kind,'round');
+  assert.equal(parse('وش مباريات اليوم في الدوري السعودي').number,0);
+  assert.equal(parse('مين هداف الدوري الإنجليزي؟').kind,'goals');
+  assert.equal(parse('ترتيب صناع اللعب في الدوري الإسباني').kind,'assists');
+  assert.equal(parse('جدول الجولة ١٧ في الدوري السعودي').number,17);
+  assert.equal(resolveStandingsRequest('جدول الجولة القادمة الدوري السعودي'),null);
+  assert.equal(resolveStandingsRequest('جدول ترتيب الدوري السعودي').league,'ksa.1');
+});
+test('never replace other scopes or club identities with a domestic default',()=>{
+  for(const q of ['مباريات اليوم','هداف الدوري الإنجليزي 2021','متى يلعب الهلال','قارن الدوري السعودي والدوري الإسباني','صمم جدول الجولة 17 في الدوري السعودي','حلل مباريات اليوم في الدوري السعودي','مين هداف الدوري السعودي الموسم الماضي'])assert.equal(parse(q),undefined,q);
+  for(const q of ['آخر مباراة الهلال أم درمان','آخر مباراة الاتحاد الليبي','آخر مباراة النادي الأهلي القطري','آخر مباراة الهلالية'])assert.equal(requestedTeam(q),null,q);
+});
+test('Riyadh midnight, home score order, complete phase and stale schedule protections',()=>{
+  const q=parse('مباريات اليوم الدوري السعودي');
+  assert.match(scheduleAnswer(q,schedule,now),/00:16/);
+  assert.equal(scheduleAnswer({...q,number:-1},schedule,now),undefined);
+  const final={...game,state:'final',score:'0 - 3',time:now-1};
+  assert.match(scheduleAnswer(q,{...schedule,games:[final]},now),/الهلال \(0\) – النصر \(3\)/);
+  const round=parse('الجولة 17 الدوري السعودي');
+  assert.equal(scheduleAnswer(round,{...schedule,games:[game,{...game,phase:'playoffs'}]},now),undefined);
+  assert.equal(scheduleAnswer(q,{...schedule,season:2025},now),undefined);
+  assert.equal(scheduleAnswer(q,{...schedule,snapshot:true,games:[{...game,state:'live'}]},now),undefined);
+});
+test('no promoted postponed matches, ambiguous teams, guessed kickoff or scores',()=>{
+  const q=parse('متى يلعب الهلال في الدوري السعودي');
+  const games=[{...game,state:'postponed'},{...game,state:'tbd',time:now+600000}];
+  const answer=scheduleAnswer(q,{...schedule,games,partial:true,snapshot:true},now);
+  assert.match(answer,/جزئية/);assert.match(answer,/غير محدد/);assert.match(answer,/محفوظ/);
+  assert.doesNotMatch(answer,/00:16|0 - 0/);
+  assert.equal(scheduleAnswer(q,{...schedule,games:games.slice(0,1)},now),undefined);
+});
+test('top lists preserve ties and reject mismatched seasons, stats or duplicate players',()=>{
+  const q=parse('من هداف الدوري الإنجليزي');
+  const players=[8,8,7,6,5,5].map((value,id)=>({id:id+1,name:'Player '+id,value}));
+  const stats={players,source:'FotMob',kind:'goals',league:'eng.1',season:2026};
+  assert.match(rankingAnswer(q,stats,2026),/Player 5/);
+  for(const wrong of [{season:2025},{kind:'assists'},{league:'esp.1'},{players:[players[0],players[0]]}])
+    assert.equal(rankingAnswer(q,{...stats,...wrong},2026),undefined);
+});
+test('do not name a leader when groups or points contradict the ranking',()=>{
+  const q=parse('مين متصدر الدوري السعودي');
+  const table={league:'ksa.1',season:'2026-2027',groupCount:1,source:'ESPN',rows:[{name:'Team',pts:10,played:4,pos:1},{name:'B',pts:8,pos:2}]};
+  assert.match(rankingAnswer(q,table,2026),/10 نقطة/);
+  assert.equal(rankingAnswer(q,{...table,groupCount:2},2026),undefined);
+  table.rows[1].pts=12;assert.equal(rankingAnswer(q,table,2026),undefined);
+});
+test('football leaders reject wrong API season and multiple club rows',async()=>{
+  const one={league:{id:39,season:2026},goals:{total:5},team:{name:'T'}};
+  let statistics=[one];
+  const route=load({'next/server':{NextResponse:Response}},{
+    Date:class extends Date{static now(){return now}},process:{env:{API_SPORTS_KEY:'test'}},
+    console:{warn(){}},fetch:async url=>String(url).includes('fotmob')?Response.json({}):Response.json({response:[{player:{id:1,name:'A'},statistics}]})
+  })('app/api/football-leaders/route.ts');
+  const run=()=>route.GET(new Request('https://example.test/?league=eng.1&kind=goals'));
+  assert.equal((await run()).status,200);
+  statistics=[one,one];assert.equal((await run()).status,503);
+  statistics=[{...one,league:{id:39,season:2025}}];assert.equal((await run()).status,503);
+});
