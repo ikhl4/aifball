@@ -496,7 +496,7 @@ function normalize(value: string): string {
 export function resolveStandingsRequest(query: string): { league: string; season: string } | null {
   const input = normalize(query);
   if (!/(?:جدول|ترتيب|standings|table)/i.test(input) ||
-      /(?:تصنيف|fifa ranking|world ranking|قارن|مقارنه|لماذا|ليش|حلل|تحليل|توقع|هداف|صناع|scorer|assist|مباريات|مواعيد|نتائج|fixtures|schedule)/i.test(input)) return null;
+      /(?:تصنيف|fifa ranking|world ranking|قارن|مقارنه|لماذا|ليش|حلل|تحليل|توقع|هداف|صناع|scorer|assist|مباريات|مواعيد|نتائج|الجوله|جوله|fixtures|schedule|matchday|round)/i.test(input)) return null;
   if (/(?:\sو(?:ال|دوري|كاس)|\band\b)/i.test(input)) return null;
   const matchingInput = input.replace(/\b(?:19|20)\d{2}(?:\s+(?:\d{2}|(?:19|20)\d{2}))?\b/g, ' ').replace(/\s+/g, ' ').trim();
   const matches = Object.entries(COMPETITIONS).map(([league, competition]) => {
@@ -519,4 +519,3 @@ export function resolveStandingsRequest(query: string): { league: string; season
   const year = input.match(/\b((?:19|20)\d{2})(?:\s+(\d{2}|(?:19|20)\d{2}))?\b/);
   return { league: matches[0].league, season: year ? year[1] + (year[2] ? '-' + year[2] : '') : '' };
 }
-

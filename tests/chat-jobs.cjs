@@ -40,9 +40,11 @@ test('server access fails closed on missing configuration, SDK failure and signe
 });
 test('job creation binds ownership to the verified session, and drops backend secrets from responses',async()=>{
  let submitted;
- const route=load('app/api/chat/jobs/route.ts',{'../../../../lib/chat-jobs-server':server,'../../../../lib/chat-intent':{playerPromptIntent:()=>({playerCareer:false})},'../../../../lib/player-prompt':{},'../../../../lib/app-language':{preferredAnswerLanguage:()=>''},'@clerk/nextjs/server':{auth:async()=>({userId:'verified-owner'})},'next/server':{NextResponse:{json:(body,options)=>({body,status:options.status})}}},{process:{env:{CLERK_SECRET_KEY:'unit-test',AIFBALL_RENDER_API_URL:'https://worker.invalid',CHAT_JOBS_TOKEN:'unit-test'}},AbortSignal,fetch:async(url,options)=>{submitted=JSON.parse(options.body);return response(200,{id,owner:'hidden',token:'not-for-client'});}});
+ const route=load('app/api/chat/jobs/route.ts',{'../../../../lib/football-answers':{footballIntent:q=>q==='الجولة 17 الدوري السعودي'},'../../../../lib/football-evidence':{evidenceRules:()=> ' evidence'},'../../../../lib/chat-jobs-server':server,'../../../../lib/chat-intent':{playerPromptIntent:()=>({playerCareer:false})},'../../../../lib/player-prompt':{},'../../../../lib/app-language':{preferredAnswerLanguage:()=>''},'@clerk/nextjs/server':{auth:async()=>({userId:'verified-owner'})},'next/server':{NextResponse:{json:(body,options)=>({body,status:options.status})}}},{process:{env:{CLERK_SECRET_KEY:'unit-test',AIFBALL_RENDER_API_URL:'https://worker.invalid',CHAT_JOBS_TOKEN:'unit-test'}},AbortSignal,fetch:async(url,options)=>{submitted=JSON.parse(options.body);return response(200,{id,owner:'hidden',token:'not-for-client'});}});
+ const direct=await route.POST(new Request('https://app.invalid/api/chat/jobs',{method:'POST',body:JSON.stringify({query:'الجولة 17 الدوري السعودي',idempotency_key:'unique-direct-key'})}));
+ assert.equal(direct.body.route,'direct_facts');assert.equal(submitted,undefined);
  const result=await route.POST(new Request('https://app.invalid/api/chat/jobs',{method:'POST',body:JSON.stringify({query:'سؤال',idempotency_key:'unique-test-key',owner:'other-owner'})}));
- assert.equal(submitted.owner,'verified-owner');assert.equal(result.status,200);assert.equal(Object.keys(result.body).join(','),'id');
+ assert.match(submitted.query,/evidence/);assert.equal(submitted.owner,'verified-owner');assert.equal(result.status,200);assert.equal(Object.keys(result.body).join(','),'id');
 });
 test('job polling forwards only the authenticated owner and rejects mismatched response IDs',async()=>{
  let url;
@@ -60,4 +62,12 @@ test('uncertain background-job acknowledgements never dispatch a replacement gen
  for(const error of ['auth_unavailable','background_jobs_unavailable'])assert.equal((await startChatJob({},new AbortController().signal,async()=>response(503,{error}))).kind,'direct');
  assert.equal((await startChatJob({},new AbortController().signal,async()=>response(401,{}))).reason,'auth');
  const started=await startChatJob({},new AbortController().signal,async()=>response(201,{id}));assert.equal(started.id,id);
+});
+
+test('direct data routing is accepted only before a job ID is issued',async()=>{
+ const {startChatJob}=load('lib/chat-job-start.ts');
+ for(const [payload,expected] of [[{route:'direct_facts'},'direct'],[{route:'direct_facts',id},'started']]){
+   const result=await startChatJob({},new AbortController().signal,async()=>response(200,payload));
+   assert.equal(result.kind,expected);
+ }
 });
