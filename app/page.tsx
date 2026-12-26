@@ -3,6 +3,7 @@
 
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
+import { leagueFollowup } from '../lib/league-followup';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
 import { playerLookupSeed } from '../lib/chat-intent';
@@ -1377,6 +1378,9 @@ export default function FootPlayChat() {
       imageUrls,
     };
 
+    const previousAnswer = messages[messages.length - 1];
+    const scopedQuestion = language === 'ar' && files.length === 0 && previousAnswer?.role === 'assistant'
+      ? leagueFollowup(query, previousAnswer.content) : query;
     const base = [...messages, userMsg];
 
     setInput('');
@@ -1494,7 +1498,7 @@ export default function FootPlayChat() {
       // If not configured, preserve the existing streaming Dify behavior.
       if (user?.id && files.length === 0) {
         const key = crypto.randomUUID();
-        const durable = await startChatJob({ query, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
+        const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
         if (durable.kind === 'started') {
           const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
@@ -1548,7 +1552,7 @@ export default function FootPlayChat() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query,
+          query: scopedQuestion,
           language,
           conversation_id: conversationId,
           documentary_context: (() => {
@@ -2639,5 +2643,3 @@ export default function FootPlayChat() {
     </div>
   );
 }
-
-
