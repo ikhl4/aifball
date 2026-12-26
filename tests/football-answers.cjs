@@ -68,3 +68,18 @@ test('football leaders reject wrong API season and multiple club rows',async()=>
   statistics=[one,one];assert.equal((await run()).status,503);
   statistics=[{...one,league:{id:39,season:2025}}];assert.equal((await run()).status,503);
 });
+test('Arabic league names work across all supported domestic schedules',()=>{
+  const {COMPETITIONS}=load()('lib/competitions.ts');
+  const {domestic}=load()('lib/league-fixtures.ts');
+  for(const code of Object.keys(domestic))assert.equal(parse('مباريات الجولة القادمة في '+COMPETITIONS[code].ar).code,code);
+});
+test('direct chat SSE uses the same league schedule without a model call',async()=>{
+  const {POST}=load({'next/server':{NextResponse:Response},'../app/api/league-fixtures/route':{GET:async req=>{
+    assert.equal(new URL(req.url).searchParams.get('league'),'ksa.1');
+    return Response.json(schedule);
+  }}},{Date:class extends Date{static now(){return now}},fetch:async()=>{throw Error('unexpected fetch')}})('app/api/chat/route.ts');
+  const r=await POST(new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({query:'مباريات الجولة القادمة في الدوري السعودي',language:'ar',conversation_id:'demo'})}));
+  const events=(await r.text()).trim().split('\n\n').map(x=>JSON.parse(x.slice(6)));
+  assert.match(events[0].answer,/الجولة 17/);assert.match(events[0].answer,/Test/);
+  assert.equal(events[0].conversation_id,'demo');assert.equal(events[1].event,'message_end');
+});
