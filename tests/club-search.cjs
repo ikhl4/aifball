@@ -93,7 +93,9 @@ test('club search is selected before any durable paid job is submitted',async()=
  let dispatched=0;
  const jobs=load(mocks,{fetch:async()=>{dispatched++;throw Error('unexpected job')}})('app/api/chat/jobs/route.ts');
  const resp=await jobs.POST(new Request('https://app.invalid/api/chat/jobs',{method:'POST',body:JSON.stringify({query:'أبرز إحصائيات هالسيتي',language:'ar',idempotency_key:'unique-hull-key'})}));
- assert.equal((await resp.json()).route,'direct_facts'); assert.equal(dispatched,0);
+ assert.equal((await resp.json()).route,'direct_facts');
+ const next=await jobs.POST(new Request('https://app.invalid/api/chat/jobs',{method:'POST',body:JSON.stringify({query:'من حكم نهائي كأس العالم 2010؟',language:'en',idempotency_key:'unique-official-key'})}));
+ assert.equal((await next.json()).route,'direct_facts');assert.equal(dispatched,0);
 });
 test('video discovery tries Arabic, English then Italian and never accepts a bare City',async()=>{
  const {findHighlightVideo,matchesTeams}=shared('lib/highlight-video');
@@ -110,4 +112,30 @@ test('video discovery tries Arabic, English then Italian and never accepts a bar
  assert.ok(list.some(q=>q.includes('Premier League')));
  assert.equal(matchesTeams('Sintesi Hull City - Liverpool',fixture),true);
  assert.equal(matchesTeams('Manchester City vs Liverpool highlights',fixture),false);
+});
+
+test('research does not require a club: player, official, competition and follow-up',async()=>{
+ for(const q of ['أبرز إحصائيات سالم الدوسري موسم 2025/26','من حكم نهائي كأس العالم 2010؟','كم تمريرة حاسمة له؟','من فاز بكأس آسيا عام 2019؟']){
+  const {calls,out}=await run(q,'en',[upstream('عذرًا، لم أعثر على مصدر موثوق.'),upstream('الجواب بالعربية بعد التحقق.')]);
+  assert.equal(calls.length,2,q);
+  assert.ok(calls[1].query.includes(q));
+  assert.match(calls[1].query,/بالإنجليزية/);
+  assert.match(calls[1].query,/أجب بالعربية/);
+  assert.match(out,/الجواب بالعربية/);
+  assert.doesNotMatch(out,/لم أعثر/);
+ }
+});
+test('unlisted team: no third attempt, no invented identity, preserves requested English',async()=>{
+ const q='أرقام نادي وادي التجربة هذا الموسم، رد بالإنجليزي';
+ const {calls,out}=await run(q,'ar',[upstream('ما لقيت مصدر.'),upstream('No reliable data available.')]);
+ assert.equal(calls.length,2);assert.match(calls[1].query,/وادي التجربة/);
+ assert.match(calls[1].query,/Reply in English/);assert.match(out,/No reliable data/);
+});
+test('non-research turns and valid negative facts are not retried',async()=>{
+ const {researchQuestion}=shared('lib/club-search');
+ for(const q of ['السلام عليكم','ترجم هذا','صمم لي بطاقة','شكراً','quiz'])assert.equal(researchQuestion(q),false,q);
+ const {calls,out}=await run('من سجل في اللقاء؟','ar',[upstream('لم يسجل أي لاعب في اللقاء.')]);
+ assert.equal(calls.length,1);assert.match(out,/لم يسجل/);
+ const valid=await run('هل يوجد بطل مشترك؟','ar',[upstream('لا يوجد بطل مشترك وفق اللوائح.')]);
+ assert.equal(valid.calls.length,1);assert.match(valid.out,/لا يوجد بطل/);
 });
