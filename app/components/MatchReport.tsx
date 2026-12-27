@@ -16,18 +16,19 @@ import FootballTeamBadge from './FootballTeamBadge';
 import { reportIdentity,type DetailedMatchReport } from '../../lib/match-report';
 const leagues=[...new Map([...footballLeagues.map(([id,ar])=>[id,ar] as [string,string]),...Object.entries(COMPETITIONS).map(([id,c])=>[id,c.ar] as [string,string])])];
 type MatchReportProps = {
+ statsFallback?: () => React.ReactNode;
  matchName:string; isDark?:boolean; autoMatchUrl?:string; eventId?:string; leagueCode?:string;
  homeLogo?:string|null; awayLogo?:string|null; playerName?:string; clipUrl?:string; embedded?:boolean; refresh?:boolean; initialView?:'analysis'|'overview';
 };
 export default function MatchReport(props: MatchReportProps){
  let report:React.ReactNode;
- if(props.autoMatchUrl&&scores365Identity(props.autoMatchUrl))report=<Scores365Report matchUrl={props.autoMatchUrl} playerName={props.playerName} isDark={props.isDark}/>;
+ if(props.autoMatchUrl&&scores365Identity(props.autoMatchUrl))report=<Scores365Report matchUrl={props.autoMatchUrl} playerName={props.playerName} isDark={props.isDark} statsFallback={props.statsFallback}/>;
  else if(props.autoMatchUrl&&/^https:\/\/(?:www\.)?365scores\.com\//i.test(props.autoMatchUrl))report=<p className="my-4 text-amber-500">يلزم رابط مباراة 365Scores محددة يتضمن معرّفها؛ لم نعرض مواجهة بديلة.</p>;
- else if(props.autoMatchUrl&&sofaMatchId(props.autoMatchUrl))report=<AdvancedMatchData autoMatchUrl={props.autoMatchUrl} playerName={props.playerName} isDark={props.isDark}/>;
+ else if(props.autoMatchUrl&&sofaMatchId(props.autoMatchUrl))report=<AdvancedMatchData autoMatchUrl={props.autoMatchUrl} playerName={props.playerName} isDark={props.isDark} statsFallback={props.statsFallback}/>;
  else report=<EspnMatchReport {...props}/>;
  return <>{report}{props.clipUrl&&props.playerName&&<XPostEmbed url={props.clipUrl} playerName={props.playerName} isDark={props.isDark}/>}</>;
 }
-function EspnMatchReport({matchName,isDark=true,autoMatchUrl,eventId,leagueCode,homeLogo,awayLogo,playerName,embedded=false,refresh=false,initialView='overview'}:MatchReportProps){
+function EspnMatchReport({statsFallback,matchName,isDark=true,autoMatchUrl,eventId,leagueCode,homeLogo,awayLogo,playerName,embedded=false,refresh=false,initialView='overview'}:MatchReportProps){
  const identity=autoMatchUrl?reportIdentity(autoMatchUrl):null;
  const [league,setLeague]=useState(leagueCode||identity?.league||'esp.1'),[date,setDate]=useState(''),[event,setEvent]=useState(eventId||identity?.event||'');
  const [sourceData,setData]=useState<DetailedMatchReport|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[choices,setChoices]=useState<{event:string;league:string;name:string;date:string|null}[]|null>(null),[tab,setTab]=useState(initialView as string),[player,setPlayer]=useState<string|null>(null);
@@ -54,6 +55,7 @@ function EspnMatchReport({matchName,isDark=true,autoMatchUrl,eventId,leagueCode,
    : undefined;
   return()=>{active.current?.abort();active.current=null;generation.current++;window.clearInterval(timer);};
  },[matchName,autoMatchUrl,eventId,leagueCode,playerName,refresh,initialView]);
+ if(error && !sourceData && !choices && statsFallback && event===eventId && league===leagueCode) return <>{statsFallback()}</>;
  const theme=isDark?'bg-[#091812] text-gray-100 border-emerald-900/60':'bg-white text-gray-900 border-emerald-200';
  const button='px-4 py-2 rounded-xl border border-emerald-600/40 text-sm disabled:opacity-40';
  const data=sourceData&&{...sourceData,home:{...sourceData.home,name:matchNameInArabic(sourceData.home.name)},away:{...sourceData.away,name:matchNameInArabic(sourceData.away.name)}};
@@ -97,6 +99,7 @@ function EspnMatchReport({matchName,isDark=true,autoMatchUrl,eventId,leagueCode,
  </div>}
  {tab==='lineup'&&<div className="p-4">{selected?<article aria-label="بطاقة أداء اللاعب" className="rounded-2xl border border-emerald-600/40 p-5"><button className={button} onClick={()=>setPlayer(null)}>العودة للتشكيلتين</button><p className="text-emerald-500 text-xs mt-5">أداء اللاعب في هذه المباراة</p><h3 className="text-2xl font-black mt-2">{matchNameInArabic(selected.name)}</h3><p className="text-xs mt-2 opacity-70">{selected.team} · {selected.position||'المركز غير متاح'} · الرقم {matchNumberInArabic(selected.jersey)}</p><p className="text-sm leading-8 mt-4">{selected.statistics.length?selected.statistics.map(s=>`${s.label}: ${s.value}`).join("، ")+".":"الأرقام التفصيلية غير متاحة."}</p><div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5">{selected.statistics.map(s=><div key={s.key} className="rounded-xl p-4 border border-emerald-700/30"><p className="text-2xl font-bold">{matchNumberInArabic(s.value)}</p><p className="text-xs mt-2 opacity-70">{s.label}</p></div>)}</div>{!selected.statistics.length&&<p className="mt-4">الإحصائيات التفصيلية غير متاحة لهذا اللاعب.</p>}{sourceData&&<MatchPlayerHeatmap home={sourceData.home.name} away={sourceData.away.name} date={sourceData.date??''} side={selectedSide} player={selected.name} started={sourceData.state==='in'||sourceData.state==='post'} live={sourceData.state==='in'} />}</article>:<div className="grid sm:grid-cols-2 gap-4">{[data.home,data.away].map(t=><section key={t.id} className="rounded-2xl border border-emerald-700/30 p-4"><h3 className="font-bold">{t.name}</h3><p className="text-xs my-2 text-emerald-500">الخطة: {t.formation?<bdi dir="ltr">{matchNumberInArabic(t.formation)}</bdi>:'غير متاحة'}</p>{[[true,'الأساسيون'],[false,'البدلاء'],[null,'حالة المشاركة غير محددة']].map(([starter,title])=><div key={String(starter)}><h4 className="text-xs opacity-60 mt-4 mb-2">{title}</h4>{t.players.filter(p=>p.starter===starter).map((p,i)=><button disabled={!p.id} key={p.id||i} className="w-full flex justify-between text-right rounded-lg px-3 py-3 hover:bg-emerald-600/10 border-b border-emerald-700/20" onClick={()=>setPlayer(`${t.id}:${p.id}`)}><span><b className="text-emerald-500 ml-2">{matchNumberInArabic(p.jersey)}</b>{' '}{matchNameInArabic(p.name)}</span><small className="opacity-60">{p.position} ←</small></button>)}</div>)}{!t.players.length&&<p>التشكيلة غير متاحة.</p>}</section>)}</div>}</div>}
  {tab==='events'&&<ol className="p-2 sm:p-5 space-y-2 sm:space-y-3">{data.events.map(e=><li key={e.id} className="rounded-xl p-3 border border-emerald-700/20"><b className="text-emerald-500 ml-3">{matchNumberInArabic(e.minute)}</b>{e.label} · {e.players.map(matchNameInArabic).join('، ')||'الاسم غير متاح'}{e.shootout?' · ترجيح':''}</li>)}{!data.events.length&&<li>الأحداث غير متاحة.</li>}</ol>}
+ {statsFallback&&<footer className="px-4 pb-3 text-xs"><a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-500 underline">فتح مصدر المباراة</a></footer>}
  </>}
  </section>;
 }

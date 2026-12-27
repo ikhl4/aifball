@@ -1,4 +1,4 @@
-import { createChatAnswer } from './chat-stream';
+import { verifiedChatStream } from './chat-stream';
 import {scores365Identity,normalize365Report} from './scores365-report';
 import { footballLeagues } from './football-scoreboard';
 import { COMPETITIONS } from './competitions';
@@ -49,17 +49,8 @@ export async function groundedMatchAnswer(answer:string,query:string,signal?:Abo
   return heading+(state==='جارية'?'\n\nهذه إحصائيات مؤقتة للمباراة الجارية.':'')+prose+'\n\nالأرقام الغائبة ليست صفراً. لا تتوفر خريطة حرارية أو مسارات تحرك إلا عند وصول إحداثيات مصدرية؛ أرقام المباراة وحدها لا تثبت أسلوب اللعب.\n\n[فتح مصدر المباراة]('+source+')\n\n'+`<aifball-match-report match="${esc(home+' ضد '+away+' · '+localDate)}" ${outputTag}${playerAttr} />`;
  }catch{return failure;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
-/** Hold unverified answer deltas; preserve conversation/message identifiers and end order. */
-export function groundedMatchStream(upstream:ReadableStream<Uint8Array>,query:string,signal?:AbortSignal):ReadableStream<Uint8Array>{
- const encoder=new TextEncoder(),decoder=new TextDecoder();let reader:ReadableStreamDefaultReader<Uint8Array>;
- return new ReadableStream({async start(out){const accumulated=createChatAnswer();reader=upstream.getReader();let buffer='',answer='',meta:any={},end:any=null;
-  const send=(event:any)=>out.enqueue(encoder.encode('data: '+JSON.stringify(event)+'\n\n'));
-  const frame=(text:string)=>{const data=text.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');if(!data||data==='[DONE]')return;let e:any;try{e=JSON.parse(data);}catch{return;}
-   const next=accumulated.apply(e);if(next!==null){answer=next;meta={...e,answer:undefined};}else if(e.event==='message_end')end=e;else send(e);
-  };
-  try{while(true){const {done,value}=await reader.read();buffer+=decoder.decode(value,{stream:!done}).replace(/\r\n/g,'\n');let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){frame(buffer.slice(0,boundary));buffer=buffer.slice(boundary+2);}if(done)break;}if(buffer.trim())frame(buffer);
-   if(!end)throw Error('INCOMPLETE_STREAM');
-   send({...meta,event:'message',answer:await groundedMatchAnswer(answer,query,signal)});send(end);out.close();
-  }catch{if(!signal?.aborted){send({event:'error',message:'لم يكتمل التحقق من الرد. أعد المحاولة؛ لم نعرض أرقاماً غير مكتملة.'});out.close();}else out.error(new Error('ABORTED'));}finally{reader.releaseLock();}
- },cancel(){return reader?.cancel();}});
+
+export function groundedMatchStream(upstream: ReadableStream<Uint8Array>, query: string, signal?: AbortSignal) {
+  return verifiedChatStream(upstream, signal, (answer, abort) => groundedMatchAnswer(answer, query, abort),
+    'لم يكتمل التحقق من الرد. أعد المحاولة؛ لم نعرض أرقاماً غير مكتملة.');
 }

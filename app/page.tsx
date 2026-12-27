@@ -3,6 +3,7 @@
 
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
+import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
@@ -31,6 +32,7 @@ import LeagueDashboard from './components/LeagueDashboard';
 import StandingsExplorer from './components/StandingsExplorer';
 import HighlightsPicker from './components/HighlightsPicker';
 import { COMPETITIONS, resolveStandingsRequest } from '../lib/competitions';
+import { matchCardDisplay } from '../lib/match-card-display';
 import MatchReport from './components/MatchReport';
 import MatchHighlightCard from './components/MatchHighlightCard';
 import ChatVideoCard from './components/ChatVideoCard';
@@ -60,6 +62,7 @@ interface Message {
   imageUrls?: string[];
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
+  highlightFixture?: SummaryFixture;
   highlightVideo?: { url: string; title?: string; channel?: string; canEmbed?: boolean };
 }
 
@@ -378,6 +381,8 @@ function renderFormattedText(
       return [<p key={`analysis-status-${index}`} role={isStreaming ? 'status' : 'alert'} className="my-3 text-sm text-emerald-500 leading-7">{part.kind === 'pending' && isStreaming ? 'يجري إعداد الشرح والملاعب التوضيحية…' : 'لم يكتمل تنسيق هذا التحليل أو لم تصل بيانات صالحة للملاعب. أعد طلب التحليل؛ لن تُعرض بيانات ناقصة.'}</p>];
     });
   }
+  const card = matchCardDisplay(text);
+  if (card) text = card.tag;
   const defaultLanguage = detectLanguage(userQuery);
   const summaryMode = summaryPresentationMode(userQuery || text);
   const youtubeIds = new Set<string>();
@@ -596,6 +601,7 @@ function renderFormattedText(
           <div key={i} className="my-5 w-full">
             <MatchReport
               matchName={matchName}
+              statsFallback={card ? () => renderFormattedText(card.fallback, isDark, undefined, userQuery) : undefined}
               autoMatchUrl={matchUrl || undefined}
               playerName={attrs.player_name}
               clipUrl={attrs.clip_url}
@@ -1133,7 +1139,7 @@ export default function FootPlayChat() {
       if(activeRequestSession.current!==id) return;
       const found=response.ok && payload.status==='found' && payload.video && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(payload.video.url);
       const assistant:Message=found
-        ? {role:'assistant',content:language==='ar'?'🎬 '+(payload.video?.title||'ملخص المباراة'):'🎬 '+(payload.video?.title||'Match highlights'),highlightVideo:payload.video}
+        ? {role:'assistant',content:language==='ar'?'🎬 '+(payload.video?.title||'ملخص المباراة'):'🎬 '+(payload.video?.title||'Match highlights'),highlightVideo:payload.video,highlightFixture:summaryFixture(match)}
         : {role:'assistant',content:unavailable};
       const result:Message[]=[...pre,assistant];
       setMessages(result);saveSession(id,conversationId,result);
@@ -1309,11 +1315,11 @@ export default function FootPlayChat() {
     const timeout=window.setTimeout(()=>controller.abort(),41000);
     try {
       const response=await fetch('/api/highlights/typed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:controller.signal});
-      const result=await response.json() as {status:string;video?:{url:string;title?:string;channel?:string;canEmbed?:boolean};fixture?:{date:string;competition:string}};
+      const result=await response.json() as {status:string;video?:{url:string;title?:string;channel?:string;canEmbed?:boolean};fixture?:SummaryFixture};
       if(activeRequestSession.current!==id)return;
       const valid=result.status==='found'&&result.video&&/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(result.video.url);
       const message:Message=valid
-        ?{role:'assistant',content:'🎬 '+(result.video?.title||t('ملخص المباراة','Match highlights')),highlightVideo:result.video}
+        ?{role:'assistant',content:'🎬 '+(result.video?.title||t('ملخص المباراة','Match highlights')),highlightVideo:result.video,highlightFixture:summaryFixture(result.fixture)}
         :{role:'assistant',content:result.status==='fixture_not_found'
           ?t('ما قدرت أحدد المباراة الحديثة من النتائج المؤكدة. حدد التاريخ أو البطولة للبحث بدقة.','Could not identify a recent confirmed fixture. Specify the date or competition.')
           :result.fixture?.date
@@ -1379,12 +1385,22 @@ export default function FootPlayChat() {
     };
 
     const previousAnswer = messages[messages.length - 1];
-    const scopedQuestion = language === 'ar' && files.length === 0 && previousAnswer?.role === 'assistant'
-      ? leagueFollowup(query, previousAnswer.content) : query;
+    const previousText = files.length === 0 && previousAnswer?.role === 'assistant' ? previousAnswer.content : '';
+    const fixture = language === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     const base = [...messages, userMsg];
 
     setInput('');
     setAttachedFiles([]);
+
+    if (fixture === 'multiple') {
+      const content = 'عرضت لك أكثر من مباراة. اكتب اسمَي الفريقين اللي تبي إحصائيات مباراتهم.';
+      const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
+      setMessages(result);
+      saveSession(id, conversationId, result);
+      return;
+    }
+    const scopedQuestion = fixture ? statsQuestion(fixture)
+      : language === 'ar' && previousText ? leagueFollowup(query, previousText) : query;
 
     const normalized = query
       .toLowerCase()
@@ -1493,10 +1509,20 @@ export default function FootPlayChat() {
       if (!renderFrame) renderFrame = window.requestAnimationFrame(paintAnswer);
     };
 
+    // Never retry a generation or show a raw provider error to the user.
+    const showRequestLimit = (status: number) => {
+      if (status !== 429 && status !== 413) return false;
+      if (!controller.signal.aborted && activeRequest.current === controller) {
+        update(status === 429
+          ? t('وصلت الطلبات إلى الحد المسموح. انتظر قليلًا ثم أعد المحاولة.', 'Request limit reached. Wait a moment and try again.')
+          : t('حجم الطلب أكبر من المسموح. قلّل حجم المرفقات أو اختصر الرسالة.', 'Request too large. Use smaller attachments or shorten the message.'));
+      }
+      return true;
+    };
+
     try {
-      // Signed-in text requests use the durable Render worker when configured.
-      // If not configured, preserve the existing streaming Dify behavior.
-      if (user?.id && files.length === 0) {
+      // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
+      if (user?.id && files.length === 0 && !fixture) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -1533,6 +1559,7 @@ export default function FootPlayChat() {
           signal: controller.signal,
         });
 
+        if (!upload.ok && showRequestLimit(upload.status)) return;
         if (!upload.ok) throw new Error('تعذر رفع الصورة.');
 
         const data = await upload.json();
@@ -1561,13 +1588,15 @@ export default function FootPlayChat() {
             const topic = [...messages].reverse().find(m => m.role === 'user');
             return [topic?.content || '', previous.content].join('\n').slice(0, 6000);
           })(),
-          has_match_context: /<aifball-match-report\b/.test([...messages].reverse().find(m=>m.role==='assistant')?.content||''),
+          ...(fixture ? { summary_fixture: fixture } : {}),
+          has_match_context: Boolean(fixture) || /<aifball-match-report\b/i.test(previousText),
           analysis_mode: analysisModeForQuery(query, messages[messages.length - 1]?.role === 'assistant' ? messages[messages.length - 1].content : ''),
           ...(difyFiles.length ? { files: difyFiles } : {}),
         }),
         signal: controller.signal,
       });
 
+      if (!res.ok && showRequestLimit(res.status)) return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (!res.body) throw new Error('لا يوجد تدفق استجابة من الخادم.');
 

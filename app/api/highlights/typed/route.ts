@@ -36,7 +36,7 @@ export async function POST(request:Request){
     d.setUTCMonth(d.getUTCMonth()-i);
     monthKeys.push(d.toISOString().slice(0,7).replace('-',''));
   }
-  type Fixture={home:string;away:string;date:string;competition:string;started:string};
+  type Fixture={event:string;league:string;home:string;away:string;date:string;competition:string;started:string};
   const fixtures:Fixture[]=[];
   // Newest months first. Stop at the first month that contains a verified
   // finished meeting; avoid looking up a stale fixture when recent data exists.
@@ -55,7 +55,7 @@ export async function POST(request:Request){
         if(names.length!==2||!names.every((name:string)=>teamMentioned(query,name)))return [];
         const local=day(new Date(event.date));
         if(local>today || (explicit&&local!==explicit))return [];
-        return [{home:names[0],away:names[1],date:local,competition,started:event.date}];
+        return [{event:String(event.id),league,home:opponents.find((o:any)=>o.homeAway==="home")?.team?.displayName||names[0],away:opponents.find((o:any)=>o.homeAway==="away")?.team?.displayName||names[1],date:local,competition,started:event.date}];
       }) as Fixture[];
     }));
     fixtures.push(...calls.flatMap(x=>x.status==='fulfilled'?x.value:[]));
@@ -66,7 +66,8 @@ export async function POST(request:Request){
   const chosen=fixtures[0];
   const video=await findHighlightVideo({home:chosen.home,away:chosen.away,date:chosen.date,competition:chosen.competition},'',controller.signal);
   if(video.status!=='found')return NextResponse.json({status:video.status,fixture:{date:chosen.date,competition:chosen.competition}});
-  return NextResponse.json({status:'found',video:{url:video.video.url,title:video.video.title,channel:video.video.channel,canEmbed:video.video.embeddable},fixture:{date:chosen.date,competition:chosen.competition}});
+  const {home,away,date,competition,event,league}=chosen;
+  return NextResponse.json({status:'found',video:{url:video.video.url,title:video.video.title,channel:video.video.channel,canEmbed:video.video.embeddable},fixture:{home,away,date,competition,event,league}});
  }catch(error){
   console.warn('[AIFBALL_TYPED_HIGHLIGHTS]',error instanceof Error?error.name:'UNKNOWN');
   return NextResponse.json({status:'unavailable'},{status:503});

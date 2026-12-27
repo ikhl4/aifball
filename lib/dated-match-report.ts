@@ -1,3 +1,4 @@
+import type { SummaryFixture } from './match-followup';
 import { COMPETITIONS } from './competitions';
 import { footballNameInArabic } from './football-names-ar';
 import { normalizeReport, type DetailedMatchReport } from './match-report';
@@ -73,6 +74,25 @@ export async function resolveDatedMatchReport(query: string, signal?: AbortSigna
   } catch {
     return null;
   }
+}
+
+// A summary can be produced locally, without a Dify conversation. Reuse its
+// event only after confirming the source, both sides and the Riyadh match day.
+export async function resolveSummaryReport(fixture: SummaryFixture, signal?: AbortSignal, fetcher: typeof fetch = fetch) {
+  const { event, league, date } = fixture;
+  if (!event || !league || !/^\d{1,12}$/.test(event) || !Object.hasOwn(COMPETITIONS, league) || COMPETITIONS[league].searchOnly) return null;
+  const timeout = AbortSignal.timeout(9000);
+  try {
+    const response = await fetcher('https://site.api.espn.com/apis/site/v2/sports/soccer/' + league + '/summary?event=' + event,
+      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, next: { revalidate: 300 } });
+    if (!response.ok) return null;
+    const raw = await response.json();
+    const report = normalizeReport(raw, event, league);
+    const team = (name: string) => normalize(footballNameInArabic(name) || name);
+    if (report.state !== 'post' || team(report.home.name) !== team(fixture.home) || team(report.away.name) !== team(fixture.away)) return null;
+    if (!report.date || !Number.isFinite(Date.parse(report.date)) || (date && riyadhDay.format(new Date(report.date)) !== date)) return null;
+    return { report, raw };
+  } catch { return null; }
 }
 
 const playerAliases: Record<string, string[]> = {

@@ -38,6 +38,10 @@ export async function POST(request: Request) {
     });
     if (!response.ok) {
       // Keep upstream credentials and response bodies out of user-facing errors.
+      await response.body?.cancel();
+      if (response.status === 429) {
+        return NextResponse.json({ error: 'بلغت خدمة الصور حد الطلبات. حاول بعد قليل.' }, { status: 429 });
+      }
       return NextResponse.json(
         { error: response.status === 413 ? 'الصورة أكبر من الحد المسموح في Dify.' : 'تعذر رفع الصورة إلى خدمة التحليل.', upstream_status: response.status },
         { status: response.status === 413 ? 413 : 502 }
