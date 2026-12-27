@@ -17,3 +17,20 @@ test('chat report respects a requested Riyadh date and admits explicit live anal
  assert.match(await api.groundedMatchAnswer(tag,'حلل المباراة مباشر',undefined,fetcher),/إحصائيات مؤقتة/);
  assert.doesNotMatch(await api.groundedMatchAnswer(tag,'إحصائيات آخر مباراة',undefined,fetcher),/<aifball-match-report/);
 });
+
+const {matchCardDisplay}=load('lib/match-card-display.ts');
+test('verified statistics render one card with the original answer as a load-error fallback',async()=>{
+ const answer=await api.groundedMatchAnswer(tag,'إحصائيات مباراة',undefined,async()=>({ok:true,json:async()=>fixture()}));
+ const result=matchCardDisplay(answer);
+ assert.ok(result);
+ assert.ok(result.tag.includes('event="123" league="esp.1"'));
+ assert.ok(!result.tag.includes('إحصائيات المباراة من المصدر'));
+ assert.equal(result.fallback+'\n\n'+result.tag,answer);
+ assert.equal(matchCardDisplay(answer.replace(/\n/g,"\r\n"))?.tag,result.tag);
+});
+test('plain text, player reports, partial tags and separate analysis are never discarded',async()=>{
+ const get=async(t)=>api.groundedMatchAnswer(t,'إحصائيات مباراة',undefined,async()=>({ok:true,json:async()=>fixture()}));
+ const answer=await get(tag);
+ for(const text of [answer.slice(0,-1),answer.split('<aifball-')[0],answer+'\nتحليل إضافي',tag,await get(tag.replace(' />',' player_name="Unknown" />')),answer+'\n'+tag])
+   assert.equal(matchCardDisplay(text),undefined);
+});

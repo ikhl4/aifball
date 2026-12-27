@@ -4,7 +4,7 @@ import MatchVisualReport, { visualFrom365 } from './MatchVisualReport';
 import {matchNameInArabic as ar,matchDateInArabic,matchNumberInArabic as num} from '../../lib/match-display-ar';
 import {uniquePlayer} from '../../lib/match-narrative';
 import {normalize365Report,type Scores365Report as Data} from '../../lib/scores365-report';
-export default function Scores365Report({matchUrl,playerName,isDark=true}:{matchUrl:string;playerName?:string;isDark?:boolean}){
+export default function Scores365Report({matchUrl,playerName,statsFallback,isDark=true}:{matchUrl:string;playerName?:string;statsFallback?:()=>React.ReactNode;isDark?:boolean}){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[selected,setSelected]=useState(''),[heatError,setHeatError]=useState('');
  useEffect(()=>{const c=new AbortController();setData(null);setError('');setBusy(true);setSelected('');setHeatError('');
   void(async()=>{try{const r=await fetch('/api/advanced?'+new URLSearchParams({source:'365',action:'analysis',matchUrl}),{signal:c.signal});const raw=await r.json();if(!r.ok)throw Error(raw.error||'تعذر جلب تقرير 365Scores.');const report=normalize365Report(raw,matchUrl);if(c.signal.aborted)return;setData(report);const p=uniquePlayer([...report.home.players,...report.away.players],playerName);setSelected(p?.id||'');}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر الاتصال بالمصدر.');}finally{if(!c.signal.aborted)setBusy(false);}})();return()=>c.abort();
@@ -12,6 +12,7 @@ export default function Scores365Report({matchUrl,playerName,isDark=true}:{match
  const players=data?[...data.home.players.map(p=>({...p,team:ar(data.home.name)})),...data.away.players.map(p=>({...p,team:ar(data.away.name)}))]:[],player=players.find(p=>p.id===selected);
  const shots=data?.shots.filter(s=>!selected||s.playerId===selected)||[];
  const box='rounded-2xl border border-emerald-600/25 p-4';
+ if(error && !data && statsFallback) return <>{statsFallback()}</>;
  return <section dir="rtl" aria-label="تقرير 365Scores" className={`my-5 rounded-3xl border overflow-hidden ${isDark?'bg-[#091812] text-gray-100 border-emerald-900/60':'bg-white text-gray-900 border-emerald-200'}`}>
  <header className="p-5 border-b border-emerald-700/30"><p className="text-xs text-emerald-500 font-bold">فوتبلاي · تحليل المباراة</p><h2 className="font-black text-xl mt-2">{data?`${ar(data.home.name)} — ${ar(data.away.name)}`:'إحصائيات المباراة'}</h2><p className="text-xs leading-7 mt-2 opacity-70">365Scores · شرح بالأرقام ثم عرض بصري من المصدر نفسه.</p></header>
  {busy&&<p role="status" className="p-5 text-emerald-500">جارٍ التحقق من المباراة وجلب الإحصائيات…</p>}{error&&<p role="alert" className="p-5 text-amber-500">{error}</p>}

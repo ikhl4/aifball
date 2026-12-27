@@ -32,6 +32,7 @@ import LeagueDashboard from './components/LeagueDashboard';
 import StandingsExplorer from './components/StandingsExplorer';
 import HighlightsPicker from './components/HighlightsPicker';
 import { COMPETITIONS, resolveStandingsRequest } from '../lib/competitions';
+import { matchCardDisplay } from '../lib/match-card-display';
 import MatchReport from './components/MatchReport';
 import MatchHighlightCard from './components/MatchHighlightCard';
 import ChatVideoCard from './components/ChatVideoCard';
@@ -380,6 +381,8 @@ function renderFormattedText(
       return [<p key={`analysis-status-${index}`} role={isStreaming ? 'status' : 'alert'} className="my-3 text-sm text-emerald-500 leading-7">{part.kind === 'pending' && isStreaming ? 'يجري إعداد الشرح والملاعب التوضيحية…' : 'لم يكتمل تنسيق هذا التحليل أو لم تصل بيانات صالحة للملاعب. أعد طلب التحليل؛ لن تُعرض بيانات ناقصة.'}</p>];
     });
   }
+  const card = matchCardDisplay(text);
+  if (card) text = card.tag;
   const defaultLanguage = detectLanguage(userQuery);
   const summaryMode = summaryPresentationMode(userQuery || text);
   const youtubeIds = new Set<string>();
@@ -598,6 +601,7 @@ function renderFormattedText(
           <div key={i} className="my-5 w-full">
             <MatchReport
               matchName={matchName}
+              statsFallback={card ? () => renderFormattedText(card.fallback, isDark, undefined, userQuery) : undefined}
               autoMatchUrl={matchUrl || undefined}
               playerName={attrs.player_name}
               clipUrl={attrs.clip_url}
