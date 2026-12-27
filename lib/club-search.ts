@@ -13,6 +13,7 @@ export function answerLocale(query:string, ui:unknown) {
   const explicit=reply?.[1] || withoutSource.match(/(?:ب(?:اللغه |اللغة |ال)?|\bin\s+)(انجليزي|انقليزي|انكليزي|عربي|ايطالي|فرنسي|اسباني|الماني|english|arabic|italian|spanish|german|french)/i)?.[1];
   if(explicit)return /انجليزي|انقليزي|انكليزي|english/.test(explicit)?'en':/عربي|arabic/.test(explicit)?'ar':'other';
   if(/^(?:who|what|when|how|where|give|show|tell|compare|can you|please|list|explain|define|why|which)\b/i.test(normalized))return 'en';
+  if(!/[ء-ي]/.test(normalized) && /^(?:summari[sz]e|simplify|example|(?:your )?source|another example|in one sentence|short version|drivers|constructors|men|women|do|does|did|is|are|could|would|should|will|was|were|isn't|can|and|now|then|yes|no)\b/i.test(normalized))return 'en';
   if(/[ء-ي]/.test(normalized))return 'ar';
   if(/\b(?:who|what|when|how|where|give|show|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
   return ui==='en'?'en':'ar';

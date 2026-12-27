@@ -5,7 +5,7 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
-import { definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
+import { quickExplanation, quickContinuation, conceptQuestions, definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
 import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
 import { answerLocale, researchQuestion } from '../lib/club-search';
 import { startChatJob } from '../lib/chat-job-start';
@@ -949,6 +949,9 @@ export default function FootPlayChat() {
   const [showLiveScores, setShowLiveScores] = useState(false);
   const [language, setLanguage] = useState<AppLanguage>('ar');
   const t = (ar: string, en: string) => language === 'en' ? en : ar;
+  const lastMessage = messages[messages.length-1];
+  const suggestionsEn = answerLocale(lastMessage?.userQuery || '',language)==='en';
+  const suggestion = (ar:string,en:string) => suggestionsEn ? en : ar;
   useEffect(() => {
     try {
       if (localStorage.getItem(appLanguageKey) === 'en') setLanguage('en');
@@ -1393,6 +1396,18 @@ export default function FootPlayChat() {
       setMessages(result);
       saveSession(id, conversationId, result);
       return;
+    }
+    // Definitions and their bounded follow-ups need no network round trip.
+    // Never substitute a static answer for an attachment, match or analysis.
+    if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
+      const locale = answerLocale(query, language);
+      const content = quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
+      if (content) {
+        const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
+        setMessages(result);
+        saveSession(id, conversationId, result);
+        return;
+      }
     }
     const scopedQuestion = fixture ? statsQuestion(fixture)
       : rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText) ?? (language === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
@@ -2318,22 +2333,22 @@ export default function FootPlayChat() {
                         </div>
 
                         {!loading && index === messages.length - 1 && msg.content.trim() && (
-                          <section aria-label={t('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
-                            <p className="mb-2 text-sm font-bold text-emerald-500">{t('أسئلة مقترحة', 'Suggested questions')}</p>
+                          <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
+                            <p className="mb-2 text-sm font-bold text-emerald-500">{suggestion('أسئلة مقترحة', 'Suggested questions')}</p>
                             <div className="flex flex-wrap gap-2">
-                              {((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, language === 'en') : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
-                                t('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
-                                t('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
-                                t('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
-                                t('ما آخر تغريدة من الحساب الرسمي للنادي عن المباراة؟', 'What did the club’s official account last post about the match?'),
+                              {(conceptQuestions(msg.content, suggestionsEn) ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                                suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
+                                suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
+                                suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
+                                suggestion('ما آخر تغريدة من الحساب الرسمي للنادي عن المباراة؟', 'What did the club’s official account last post about the match?'),
                               ] : /نادي|فريق|club|team/i.test(msg.userQuery ?? '') ? [
-                                t('ما مباريات الفريق القادمة؟', 'What are the team’s next matches?'),
-                                t('لخّص آخر مباراة للفريق.', 'Summarize the team’s latest match.'),
-                                t('ما آخر تغريدة في حساب النادي الرسمي؟', 'What did the club’s official account last post?'),
+                                suggestion('ما مباريات الفريق القادمة؟', 'What are the team’s next matches?'),
+                                suggestion('لخّص آخر مباراة للفريق.', 'Summarize the team’s latest match.'),
+                                suggestion('ما آخر تغريدة في حساب النادي الرسمي؟', 'What did the club’s official account last post?'),
                               ] : [
-                                t('ما أهم التفاصيل الإضافية عن هذا الموضوع؟', 'What else should I know about this?'),
-                                t('هل فيه أرقام أو أمثلة موثقة توضح الإجابة؟', 'Are there verified figures or examples that illustrate this?'),
-                              ]).map(question => (
+                                suggestion('ما أهم التفاصيل الإضافية عن هذا الموضوع؟', 'What else should I know about this?'),
+                                suggestion('هل فيه أرقام أو أمثلة موثقة توضح الإجابة؟', 'Are there verified figures or examples that illustrate this?'),
+                              ])).map(question => (
                                 <button key={question} type="button" onClick={() => void sendMessage(question)}
                                   className="rounded-full border border-emerald-500/40 px-3 py-1.5 text-sm hover:border-emerald-500">
                                   {question}

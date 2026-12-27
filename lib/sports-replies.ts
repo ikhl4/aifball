@@ -2,9 +2,14 @@
 // never turn “what was their xG yesterday?” into a dictionary lookup.
 const key = (raw: string) => raw.normalize('NFKD').replace(/[\p{M}ـ]/gu,'').toLowerCase()
   .replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-  .replace(/[?!؟،.,:]/g,' ').replace(/\s+/g,' ').trim();
+  .replace(/(\d)[.٫](?=\d)/g,'$1٫').replace(/[?!؟،.,:]/g,' ').replace(/\s+/g,' ').trim();
 const definitions = [
   {
+    name:['التسلل','offside'],
+    short:['موقف التسلل وحده ما يكفي. المهم وين كان اللاعب لحظة تمريرة زميله، وهل شارك في اللعب أو أثّر على الخصم.','Offside depends on position when a teammate plays the ball and subsequent involvement, not position alone.'],
+    example:['تخيّل مهاجمًا في موقف تسلل ترك الكرة تمر لزميله غير المتسلل من دون ما يؤثر على أحد. اللعب يستمر. لو لعب المهاجم نفسه التمريرة مباشرة، تُحتسب عليه مخالفة تسلل.','Imagine an attacker in an offside position letting a pass reach an onside teammate without interfering. Play continues. If that attacker plays the pass directly instead, it’s offside.'],
+    next:['وش الفرق بين موقف التسلل ومخالفة التسلل؟','How does an offside position differ from an offside offence?'],
+    contrast:['**الموقف** يصف مكان اللاعب لحظة تمرير زميله. **المخالفة** تُحتسب إذا شارك في اللعب من هذا الموقف، مثل استلام التمريرة أو التأثير على منافس.','**Position** describes where the attacker was when a teammate played the ball. **An offence** requires involvement, such as playing that pass or interfering with an opponent.'],
     context:'التسلل في كرة القدم / offside',
     topic:/^(?:ال)?(?:تسلل|اوفسايد|اوف سايد|offside)(?: (?:في كرة القدم|in football|in soccer))?$/,
     ar:'**التسلل مو مجرد وقوف المهاجم خلف الدفاع.** يُنظر لموقعه لحظة لعب زميله الكرة، ثم لمشاركته في اللعب.\n\nإذا كان في نصف الخصم وأقرب لخط المرمى من الكرة وثاني آخر منافس، يكون في موقف تسلل. تُحتسب المخالفة إذا تدخل في اللعب أو أثّر على منافس أو استفاد من ارتداد أو تصدٍّ.\n\n**مثال:** لو ترك التمريرة لزميل غير متسلل وما أثّر على الخصم، فموقعه وحده ما يكفي لاحتساب التسلل.',
@@ -12,6 +17,11 @@ const definitions = [
     source:'[IFAB · Law 11](https://theifab.com/laws/latest/offside/)',
   },
   {
+    name:['الأهداف المتوقعة','xG'],
+    short:['**xG يقيس جودة الفرص، مو النتيجة.** تجمع احتمال تسجيل كل تسديدة، أما الأهداف الفعلية فهي اللي دخلت المرمى.','**xG measures chance quality, not the score.** It sums the scoring probabilities of shots. Actual goals count what went in.'],
+    example:['تخيّل فريق سدّد مرتين: فرصة قيمتها 0.6 وأخرى 0.2. المجموع **0.8 xG**. لو سجّل من التسديدتين، عنده هدفان فعليان، وتبقى قيمة فرصه 0.8.','Imagine two shots worth 0.6 and 0.2. They add up to **0.8 xG**. If both go in, the team has two actual goals, but its xG is still 0.8.'],
+    next:['هل 0.8 xG تعني فرصة فوز 80%؟','Does 0.8 xG mean an 80% chance of winning?'],
+    contrast:['**لا، 0.8 xG ما تعني إن فرصة الفوز 80%.** مجموع الفريق يصف جودة فرصه. لو كانت القيمة لتسديدة واحدة، فالـ80% تخص احتمال دخول التسديدة، مو فوز الفريق.','**No.** A total of 0.8 xG measures the chances created, not win probability. A single shot worth 0.8 xG has an estimated 80% chance of going in.'],
     context:'الأهداف المتوقعة xG في كرة القدم',
     topic:/^(?:xg|(?:ال)?اهداف (?:ال)?متوقع[هة]|expected goals)(?: (?:في (?:الكوره|الكره|كرة القدم)|in football|in soccer))?$/,
     ar:'**الأهداف المتوقعة (xG) تقيس جودة فرص التسجيل.** يعطي النموذج كل تسديدة احتمالًا بين صفر وواحد بناءً على فرص مشابهة، ثم يجمع الاحتمالات.\n\n**مثال:** تسديدتان بقيمتَي 0.7 و0.1 تعطيان الفريق 0.8 xG. هذا لا يعني أن الفريق سجّل هدفًا، ولا أن احتمال فوزه 80%.',
@@ -19,6 +29,11 @@ const definitions = [
     source:'[Opta Analyst · xG](https://theanalyst.com/articles/what-is-expected-goals-xG)',
   },
   {
+    name:['التريبل دبل','triple-double'],
+    short:['التريبل دبل يعني أن اللاعب وصل لعشرة أو أكثر في ثلاث فئات إحصائية مختلفة في نفس المباراة.','A triple-double means getting at least 10 in three different statistical categories in one game.'],
+    example:['لاعب عنده 18 نقطة و11 متابعة و9 تمريرات حاسمة، وباقي أرقامه أقل من 10. **ناقصه تمريرة حاسمة واحدة** عشان يحقق التريبل دبل.','A player has 18 points, 11 rebounds, 9 assists and single digits elsewhere. **One more assist** completes the triple-double.'],
+    next:['وش الفرق بين الدبل دبل والتريبل دبل؟','How does a double-double differ from a triple-double?'],
+    contrast:['**الفرق في عدد الفئات.** 16 نقطة و12 متابعة تعطي اللاعب دبل دبل لو كانت باقي فئاته أقل من 10. لو أضاف 10 تمريرات حاسمة في نفس المباراة، يصير تريبل دبل.','**It’s the number of categories.** With 16 points, 12 rebounds and single digits elsewhere, it’s a double-double. Add 10 assists in the same game and it’s a triple-double.'],
     context:'التريبل دبل في كرة السلة / basketball triple-double',
     topic:/^(?:ال)?(?:تريبل دبل|تربل دبل|تريبل دابل|تربل دابل|triple[ -]double)(?: (?:في (?:كرة )?السلة|in basketball|في nba))?$/,
     ar:'**التريبل دبل** إن اللاعب يحقق 10 أو أكثر في ثلاث فئات إحصائية مختلفة في مباراة سلة واحدة. الفئات هي النقاط، المتابعات، التمريرات الحاسمة، سرقات الكرة والصدّات.\n\n**مثال:** 24 نقطة و12 متابعة و10 تمريرات حاسمة.',
@@ -26,6 +41,11 @@ const definitions = [
     source:'[NBA · Jr. NBA](https://jr.nba.com/double-double-and-triple-double/)',
   },
   {
+    name:['الإيس في التنس','ace in tennis'],
+    short:['الإيس إرسال صحيح يكسبك النقطة من دون ما يلمس المنافس الكرة.','An ace is a legal serve that wins the point untouched.'],
+    example:['نزل إرسالك في المربع الصحيح ومرّ من جنب مضرب خصمك. **إذا ما لمسه، هذا إيس.** لو لمس الكرة بطرف المضرب وطلعت برّا، النقطة لك لكن ما تُحسب إيس.','Your serve lands in the correct box and goes past the receiver untouched: **an ace**. If the receiver clips it out with the racket, you still win the point, but it is not an ace.'],
+    next:['وش الفرق بين الإيس والإرسال اللي ما قدر الخصم يردّه؟','Is every unreturned serve an ace in tennis?'],
+    contrast:['**لا، مو كل إرسال ما رجع يُحسب إيس.** الفارق هو لمس الكرة: لو لمسها المستقبل بمضربه وما ردّها، يكسب المرسل النقطة لكن ما تُسجّل إيس.','**No.** If the receiver touches a legal serve but fails to return it, the server wins the point, but it isn’t an ace. The serve must go untouched.'],
     context:'الإيس في التنس / tennis ace',
     topic:/^(?:ال)?(?:ايس|ace|ارسال ساحق) (?:في (?:كرة )?التنس|بالتنس|in tennis)$/,
     ar:'**الإيس في التنس** إرسال صحيح ينزل داخل مربع الإرسال المطلوب ويفوز به المرسل بالنقطة من دون أن يلمس الخصم الكرة.\n\nإذا لمسها الخصم بمضربه وما قدر يرجعها، المرسل يكسب النقطة لكن ما تُحسب له «إيس».',
@@ -34,12 +54,72 @@ const definitions = [
   }
 ];
 
-export function quickExplanation(query:string, locale:string) {
+function definitionFor(query:string, locale:string) {
   if(locale==='other'||query.length>160 || /(?:[،,؛].*[؟?])/.test(query))return;
   const q=key(query).replace(/(?: (?:بالعربي[هة]?|بالانجليزي[هة]?|in arabic|in english))$/,'');
   const topic=q.replace(/^(?:وش (?:معن[يى] |يعني |هو )?|ايش (?:يعني |هو |معن[يى] )?|ما (?:هو |هي |معن[يى] )|يعني ايه |اشرح(?: لي)? |عرف |تعريف |what(?: is|'s) (?:an? |the )?|explain (?:the )?)/,'');
-  const entry=definitions.find(row=>row.topic.test(topic));
-  if(entry)return (locale==='ar'?entry.ar:entry.en)+'\n\n'+entry.source;
+  return definitions.find(row=>row.topic.test(topic));
+}
+
+type Concept = typeof definitions[number];
+const withSource = (text:string, row:Concept) => text+'\n\n'+row.source;
+
+export function quickExplanation(query:string, locale:string) {
+  const row=definitionFor(query,locale);
+  if(row)return withSource(locale==='ar'?row.ar:row.en,row);
+}
+
+// A closed set of trusted replies. No arbitrary past content is attached to a request.
+function lastExplanation(previous:string) {
+  if(!previous || previous.length>1400 || !previous.endsWith(')'))return;
+  for(const row of definitions) {
+    if(!previous.endsWith(row.source))continue;
+    if(previous==='المصدر: '+row.source || previous==='Source: '+row.source)return {row,form:'source' as const};
+    for(const form of ['full','short','example','contrast'] as const) {
+      const variants=form==='full'?[row.ar,row.en]:row[form];
+      for(const body of variants){
+        if(previous===withSource(body,row))return {row,form};
+      }
+    }
+  }
+}
+
+export function quickContinuation(query:string, previous:string, locale:string) {
+  if(!previous || query.length>90 || !['ar','en'].includes(locale))return;
+  const last=lastExplanation(previous);
+  if(!last)return;
+  const q=key(query).replace(/^(?:طيب|اوكي|ok|okay|please) /,'');
+  const {row,form}=last;
+  const lang=locale==='en'?1:0;
+  if(/^(?:(?:اعطني|عطني|اعطيني|هات|ابي|ابغي) (?:لي )?مثال|مثال(?: بسيط| بالارقام)?|(?:give me |show me )?(?:an? )?(?:simple |numerical )?example(?: please)?)$/.test(q) && form!=='example')
+    return withSource(row.example[lang],row);
+  if(/^(?:بسطها|بسطها لي|بجمله|بجملة|باختصار|اختصر(?:ها|ه)?|بسطر واحد|in one sentence|short version|simplify(?: it)?|summari[sz]e(?: it)?)$/.test(q) && form!=='short')
+    return withSource(row.short[lang],row);
+  if(q===key(row.next[lang]) && form!=='contrast')
+    return withSource(row.contrast[lang],row);
+  if(/^(?:المصدر|وش المصدر|وش مصدرك|من وين المعلومه|من وين المعلومة|source|your source|what(?: is|'s) your source|show me the source)$/.test(q))
+    return (lang?'Source: ':'المصدر: ')+row.source;
+  if(/^(?:بال(?:عربي|انجليزي|انقليزي)[هة]?|(?:in )?(?:english|arabic)(?: please)?)$/.test(q))
+    return withSource(form==='full' || form==='source' ? (lang?row.en:row.ar) : row[form][lang],row);
+}
+
+export function conceptQuestions(answer:string, english:boolean) {
+  const known=lastExplanation(answer);
+  if(known) {
+    const {row,form}=known;
+    const i=english?1:0;
+    return [
+      form==='example' ? (english?'Summarize it':'اختصرها') : (english?'Give me an example':'عطني مثال'),
+      form==='short' || form==='source' || form==='contrast' ? (english?'Explain '+row.name[i]:'اشرح لي '+row.name[i]) : row.next[i],
+    ];
+  }
+  if(!answer || answer.length>1800 || /<aifball-/i.test(answer))return;
+  if(answer===tennisAr || answer===tennisEn)return english?['Men','Women']:['الرجال','السيدات'];
+  if(answer===f1Ar || answer===f1En)return english?['Drivers','Constructors']:['السائقين','الصانعين'];
+  // For open-ended answers use self-contained questions only. Never infer
+  // a fixed answer, a result or a source from model-generated prose.
+  if(/\bxg\b/i.test(answer) && /(?:جودة الفرص|جودة فرص|الأهداف المتوقعة|expected goals|chance quality)/i.test(answer))
+    return english?['How is team xG calculated?', 'Can a team win with lower xG?']:['كيف ينحسب مجموع xG للفريق؟','هل ممكن يفوز فريق رغم أن xG عنده أقل؟'];
 }
 
 const sports = [
@@ -50,8 +130,8 @@ const sports = [
   [/تنس الطاولة|البادل|البلياردو|الاسكواش|السكواش|الشطرنج|الدراجات|التزلج|الرماية|التجديف|التايكوندو|الكاراتيه|رمي الرمح|الجمباز|الريشة الطائرة|رفع الاثقال|الدراجات النارية|الماراثون|الترايثلون|الفروسية|القفز بالزانة|سباق الخيل|البيسبول|الهوكي|هوكي|كر[ةه] (?:اليد|الطائر[ةه]|الريش[ةه]|الطاول[ةه])|السباحة|الكريكيت|العاب القو[ىي]|الملاكمة|المصارعة|الجودو|الاولمبياد|الالعاب الاولمبية|الرجبي|القولف|الجولف|البادل|\b(?:baseball|mlb|nhl|ice hockey|table tennis|squash|rowing|archery|fencing|badminton|chess|weightlifting|cycling|gymnastics|marathon|volleyball|handball|cricket|golf|rugby|ufc|mma|boxing|olympics|swimming|athletics|padel|motogp)\b/i,'sport','اختر اتحاد اللعبة أو الجهة المنظمة، وراع نظام النقاط والفئات ووحدات القياس الخاص بهذه الرياضة.']
 ] as const;
 export function definitionFollowup(query:string,previous:string){
-  if(!previous || query.length>110 || !/^(?:طيب |و)?(?:اعطني مثال|عطني مثال|مثال|وضح اكثر|اشرح اكثر|بسطها|اختصر|وش الفرق|كيف ينحسب|كيف يحسب|ومتي|متي ينحسب|ليش|كيف يعني|give me an example|another example|why|explain more|how is it calculated)(?: |$)/i.test(key(query)))return;
-  const known=definitions.find(d=>[d.ar,d.en].some(a=>previous===a+'\n\n'+d.source));
+  if(!previous || query.length>110 || !/^(?:طيب |و)?(?:اعطني مثال|عطني مثال|مثال|عطيني مثال|هات مثال|ابي مثال|اعطيني مثال|وضح اكثر|اشرح اكثر|بسطها|اختصر|كيف اطبقه|وش الفرق|كيف ينحسب|كيف يحسب|ومتي|متي ينحسب|ليش|كيف يعني|give me an example|another example|can you give another example|show me an example|explain it|summarize it|example|why|explain more|how is it calculated)(?: |$)/i.test(key(query)))return;
+  const known=lastExplanation(previous)?.row;
   if(!known)return;
   const term=known.context;
   const context=/[ء-ي]/.test(query)?term:term.includes('/')?term.split('/').pop()?.trim():'expected goals (xG) in football';
@@ -79,7 +159,10 @@ export function replyStyle(query:string,followup:boolean) {
     : /توقع|برايك|وش رايك|predict|opinion/.test(q)
     ? ' ميّز الرأي والتوقع عن النتيجة الفعلية، واشرح سبب الترجيح دون نسبة مختلقة.'
     : '';
-  return '\n'+style+kind+(followup?' في المتابعة القصيرة استخدم آخر موضوع مؤكد وغيّر فقط ما غيّره السائل. إن التبس المقصود اسأل سؤال توضيح واحداً.':'')+
+  const evidence=/ارقام|احصا|كم |نتيج|ترتيب|اخر |اليوم|امس|الان|الموسم|هداف|مصدر|توثيق|\b(?:stats?|statistics|latest|current|today|yesterday|season|results?|standings|sources?|how many|how much|score)\b/.test(q)
+    ? ' اربط الرقم بالمباراة أو المسابقة والفترة المطلوبة. اذكر وقت التحقق للبيانات المباشرة. ضع رابط صفحة الدليل بجوار الرقم إن قرأتها؛ الصفحة الرئيسية ومقتطف البحث لا يثبتانه. لا تخترع رابطاً ولا تنسب معلومة لمصدر لم يذكرها. عند اختلاف الأرقام راجع نطاقها ولا تجمعها.'
+    : '';
+  return '\n'+style+kind+evidence+(followup?' في المتابعة القصيرة استخدم آخر موضوع مؤكد وغيّر فقط ما غيّره السائل. إن التبس المقصود اسأل سؤال توضيح واحداً.':'')+
     ' لا تكرر محتوى البطاقة فوقها. قدّم المعلومة المثبتة المتاحة حتى لو غاب جزء آخر. عند غياب قرينة حاسمة اسأل سؤالاً واحداً فقط.';
 }
 
