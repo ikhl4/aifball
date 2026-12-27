@@ -3,6 +3,7 @@
 
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
+import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
@@ -60,6 +61,7 @@ interface Message {
   imageUrls?: string[];
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
+  highlightFixture?: SummaryFixture;
   highlightVideo?: { url: string; title?: string; channel?: string; canEmbed?: boolean };
 }
 
@@ -1133,7 +1135,7 @@ export default function FootPlayChat() {
       if(activeRequestSession.current!==id) return;
       const found=response.ok && payload.status==='found' && payload.video && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(payload.video.url);
       const assistant:Message=found
-        ? {role:'assistant',content:language==='ar'?'🎬 '+(payload.video?.title||'ملخص المباراة'):'🎬 '+(payload.video?.title||'Match highlights'),highlightVideo:payload.video}
+        ? {role:'assistant',content:language==='ar'?'🎬 '+(payload.video?.title||'ملخص المباراة'):'🎬 '+(payload.video?.title||'Match highlights'),highlightVideo:payload.video,highlightFixture:summaryFixture(match)}
         : {role:'assistant',content:unavailable};
       const result:Message[]=[...pre,assistant];
       setMessages(result);saveSession(id,conversationId,result);
@@ -1309,11 +1311,11 @@ export default function FootPlayChat() {
     const timeout=window.setTimeout(()=>controller.abort(),41000);
     try {
       const response=await fetch('/api/highlights/typed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:controller.signal});
-      const result=await response.json() as {status:string;video?:{url:string;title?:string;channel?:string;canEmbed?:boolean};fixture?:{date:string;competition:string}};
+      const result=await response.json() as {status:string;video?:{url:string;title?:string;channel?:string;canEmbed?:boolean};fixture?:SummaryFixture};
       if(activeRequestSession.current!==id)return;
       const valid=result.status==='found'&&result.video&&/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(result.video.url);
       const message:Message=valid
-        ?{role:'assistant',content:'🎬 '+(result.video?.title||t('ملخص المباراة','Match highlights')),highlightVideo:result.video}
+        ?{role:'assistant',content:'🎬 '+(result.video?.title||t('ملخص المباراة','Match highlights')),highlightVideo:result.video,highlightFixture:summaryFixture(result.fixture)}
         :{role:'assistant',content:result.status==='fixture_not_found'
           ?t('ما قدرت أحدد المباراة الحديثة من النتائج المؤكدة. حدد التاريخ أو البطولة للبحث بدقة.','Could not identify a recent confirmed fixture. Specify the date or competition.')
           :result.fixture?.date
@@ -1379,12 +1381,22 @@ export default function FootPlayChat() {
     };
 
     const previousAnswer = messages[messages.length - 1];
-    const scopedQuestion = language === 'ar' && files.length === 0 && previousAnswer?.role === 'assistant'
-      ? leagueFollowup(query, previousAnswer.content) : query;
+    const previousText = files.length === 0 && previousAnswer?.role === 'assistant' ? previousAnswer.content : '';
+    const fixture = language === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     const base = [...messages, userMsg];
 
     setInput('');
     setAttachedFiles([]);
+
+    if (fixture === 'multiple') {
+      const content = 'عرضت لك أكثر من مباراة. اكتب اسمَي الفريقين اللي تبي إحصائيات مباراتهم.';
+      const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
+      setMessages(result);
+      saveSession(id, conversationId, result);
+      return;
+    }
+    const scopedQuestion = fixture ? statsQuestion(fixture)
+      : language === 'ar' && previousText ? leagueFollowup(query, previousText) : query;
 
     const normalized = query
       .toLowerCase()
@@ -1505,9 +1517,8 @@ export default function FootPlayChat() {
     };
 
     try {
-      // Signed-in text requests use the durable Render worker when configured.
-      // If not configured, preserve the existing streaming Dify behavior.
-      if (user?.id && files.length === 0) {
+      // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
+      if (user?.id && files.length === 0 && !fixture) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -1573,7 +1584,8 @@ export default function FootPlayChat() {
             const topic = [...messages].reverse().find(m => m.role === 'user');
             return [topic?.content || '', previous.content].join('\n').slice(0, 6000);
           })(),
-          has_match_context: /<aifball-match-report\b/.test([...messages].reverse().find(m=>m.role==='assistant')?.content||''),
+          ...(fixture ? { summary_fixture: fixture } : {}),
+          has_match_context: Boolean(fixture) || /<aifball-match-report\b/i.test(previousText),
           analysis_mode: analysisModeForQuery(query, messages[messages.length - 1]?.role === 'assistant' ? messages[messages.length - 1].content : ''),
           ...(difyFiles.length ? { files: difyFiles } : {}),
         }),

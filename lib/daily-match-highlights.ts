@@ -169,7 +169,7 @@ export async function buildDailyHighlights(query: string, { includeVideos = true
         : 'لم يتوفر سجل موثوق لتفاصيل مسجلي الأهداف ودقائقها.';
       const summary = `${match.homeScore === match.awayScore ? 'انتهت المباراة بالتعادل' : `انتهت بفوز ${Number(match.homeScore) > Number(match.awayScore) ? match.home : match.away}`} بنتيجة ${match.homeScore}–${match.awayScore}. ${goals}`;
       const videoUrl = (match as Match & { videoUrl?: string }).videoUrl || '';
-      parts.push(`<aifball-summary order="video-first" competition="${escapeAttribute(league)}" match="${escapeAttribute(score)}" home="${escapeAttribute(match.home)}" away="${escapeAttribute(match.away)}" home_score="${match.homeScore}" away_score="${match.awayScore}" date="${date}" summary="${escapeAttribute(summary)}"${videoUrl ? ` video_url="${escapeAttribute(videoUrl)}"` : ''} />`);
+      parts.push(`<aifball-summary order="video-first" event="${escapeAttribute(match.eventId)}" league="${escapeAttribute(match.league)}" competition="${escapeAttribute(league)}" match="${escapeAttribute(score)}" home="${escapeAttribute(match.home)}" away="${escapeAttribute(match.away)}" home_score="${match.homeScore}" away_score="${match.awayScore}" date="${date}" summary="${escapeAttribute(summary)}"${videoUrl ? ` video_url="${escapeAttribute(videoUrl)}"` : ''} />`);
     }
   }
   return parts.join('\n\n');

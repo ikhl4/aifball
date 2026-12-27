@@ -11,7 +11,8 @@ import { verifiedSummaryStream, verifySummaryAnswer } from '../../../lib/verifie
 import { posterIntent } from '../../../lib/match-card-data';
 import { buildSingleMatchHighlights } from '../../../lib/single-match-highlights';
 import { historyMode, FOOTBALL_HISTORY_RULES, DOCUMENTARY_REQUEST_RULES, presentHistoryAnswer } from '../../../lib/football-history';
-import { resolveDatedMatchReport, requestedReportPlayer } from '../../../lib/dated-match-report';
+import { summaryFixture, statsQuestion } from '../../../lib/match-followup';
+import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } from '../../../lib/dated-match-report';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
 import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
@@ -328,8 +329,20 @@ export async function POST(req: Request) {
     }
     const detailedMatch=isDetailedMatchQuery(query);
     if (detailedMatch && !english && !hasImage) {
-      const fixture = await resolveDatedMatchReport(query, req.signal);
-      if (fixture) {
+      const context = summaryFixture(body.summary_fixture);
+      const prior = context && statsQuestion(context) === query ? context : undefined;
+      const fixture = prior?.event
+        ? await resolveSummaryReport(prior, req.signal)
+        : await resolveDatedMatchReport(query, req.signal);
+      if (fixture || prior?.event) {
+        const reply = (answer: string) => {
+          const conversation_id = typeof body.conversation_id === 'string' ? body.conversation_id : '';
+          const events = [{ event: 'message', answer, conversation_id }, { event: 'message_end', conversation_id }];
+          return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+            headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-AiFBall-Presentation': 'match-report' },
+          });
+        };
+        if (!fixture) return reply('تعذّر تأكيد إحصائيات المباراة من المصدر الآن. حاول مرة أخرى بعد قليل.');
         const { report, raw } = fixture;
         const playerName = requestedReportPlayer(report, query);
         const escapeAttribute = (value: string) => value.replace(/[&"<>]/g, character =>
@@ -338,11 +351,7 @@ export async function POST(req: Request) {
         const tag = `<aifball-match-report match="المباراة" event="${report.eventId}" league="${report.league}"${player} />`;
         const answer = await groundedMatchAnswer(tag, report.state === 'in' ? query + ' مباشر' : query,
           req.signal, async () => Response.json(raw));
-        const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-        const events = [{ event: 'message', answer, conversation_id }, { event: 'message_end', conversation_id }];
-        return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
-          headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-AiFBall-Presentation': 'match-report' },
-        });
+        return reply(answer);
       }
     }
     const analysis = body?.analysis_mode === true || isAnalysisRequest(query);
