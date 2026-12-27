@@ -5,6 +5,7 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
+import { finalAnswer, finalQuestions, finalResearchQuery } from '../lib/final-results';
 import { quickExplanation, quickContinuation, conceptQuestions, definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
 import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
 import { answerLocale, researchQuestion } from '../lib/club-search';
@@ -1397,11 +1398,11 @@ export default function FootPlayChat() {
       saveSession(id, conversationId, result);
       return;
     }
-    // Definitions and their bounded follow-ups need no network round trip.
+    // Reviewed finals, definitions and their bounded follow-ups need no network round trip.
     // Never substitute a static answer for an attachment, match or analysis.
     if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = answerLocale(query, language);
-      const content = quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
+      const content = finalAnswer(query, locale, previousText) ?? quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
       if (content) {
         const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
         setMessages(result);
@@ -1410,7 +1411,8 @@ export default function FootPlayChat() {
       }
     }
     const scopedQuestion = fixture ? statsQuestion(fixture)
-      : rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText) ?? (language === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
+      : (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
+        ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText) ?? (language === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
 
     const normalized = query
       .toLowerCase()
@@ -2336,7 +2338,7 @@ export default function FootPlayChat() {
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
                             <p className="mb-2 text-sm font-bold text-emerald-500">{suggestion('أسئلة مقترحة', 'Suggested questions')}</p>
                             <div className="flex flex-wrap gap-2">
-                              {(conceptQuestions(msg.content, suggestionsEn) ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
                                 suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
                                 suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
                                 suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),

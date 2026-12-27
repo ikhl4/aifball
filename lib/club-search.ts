@@ -15,6 +15,7 @@ export function answerLocale(query:string, ui:unknown) {
   if(/^(?:who|what|when|how|where|give|show|tell|compare|can you|please|list|explain|define|why|which)\b/i.test(normalized))return 'en';
   if(!/[ء-ي]/.test(normalized) && /^(?:summari[sz]e|simplify|example|(?:your )?source|another example|in one sentence|short version|drivers|constructors|men|women|do|does|did|is|are|could|would|should|will|was|were|isn't|can|and|now|then|yes|no)\b/i.test(normalized))return 'en';
   if(/[ء-ي]/.test(normalized))return 'ar';
+  if(/\b(?:final|shootout|penalties|scorers|euro|score|extra time)\b/i.test(normalized))return 'en';
   if(/\b(?:who|what|when|how|where|give|show|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
   return ui==='en'?'en':'ar';
 }

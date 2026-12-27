@@ -1,3 +1,4 @@
+import { finalAnswer } from '../../../lib/final-results';
 import { quickExplanation, sportContext, replyStyle, sportsPrompt, directRanking } from '../../../lib/sports-replies';
 import { evidenceRules } from '../../../lib/football-evidence';
 import { footballAnswer, footballIntent } from '../../../lib/football-answers';
@@ -270,7 +271,7 @@ export async function POST(req: Request) {
     const english = locale!=='ar';
     const sport=sportContext(query);
     const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
-    const quick = plainRequest ? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    const quick = plainRequest ? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     const immediateAnswer = quick || directAnswer || (!sport && ambiguousPlayerQuestion(query, { hasImage, english }));
