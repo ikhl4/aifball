@@ -8,3 +8,15 @@ test('Arabic, English, diacritics, tatweel and abbreviations find either team',(
 test('league, team and state intersect; counts are scoped to league and search before state',()=>{const data={'ksa.1':[event('live','in'),event('pre'),event('post','post'),event('delay','pre','Al Hilal','STATUS_POSTPONED')],'eng.1':[event('eng','in','Arsenal')]};const r=filterLiveMatches(data,'ksa.1','الهلال','live');assert.equal(r.total,1);assert.equal(r.visible['ksa.1'][0].id,'live');assert.equal(JSON.stringify(r.counts),JSON.stringify({all:4,live:1,scheduled:1,finished:1}));assert.equal(data['ksa.1'].length,4);assert.equal(filterLiveMatches(data,'eng.1','الهلال','all').total,0);});
 test('special and unknown states never masquerade as normal scheduled, live or finished',()=>{for(const state of ['pre','in','post'])for(const name of ['STATUS_POSTPONED','STATUS_CANCELED','STATUS_SUSPENDED','STATUS_DELAYED','STATUS_ABANDONED'])assert.equal(matchFilterState(event('s',state,'Al Hilal',name)),'other');assert.equal(matchFilterState({}),'other');assert.equal(matchFilterState(event('half','in','Al Hilal','STATUS_HALFTIME')),'live');});
 test('empty response and refresh changes recompute without carrying old counts',()=>{assert.equal(filterLiveMatches({},'all','','all').total,0);assert.equal(filterLiveMatches({'ksa.1':[event('1','in')]},'all','','live').counts.live,1);assert.equal(filterLiveMatches({'ksa.1':[event('1','post')]},'all','','live').counts.live,0);});
+
+test('full provider labels support Arabic search without changing the English fixture', () => {
+  const fixture = event('hull', 'pre', 'Hull City');
+  const before = JSON.stringify(fixture);
+  for (const query of ['هال سيتي', 'هَال سـيتي', 'Hull City']) {
+    assert.equal(matchesTeamSearch(fixture, query), true, query);
+  }
+  assert.equal(matchesTeamSearch(fixture, 'ليدز'), false);
+  assert.equal(matchesTeamSearch(event('leeds', 'pre', 'Leeds United'), 'ليدز'), true);
+  assert.equal(matchesTeamSearch(event('ipswich', 'pre', 'Ipswich Town'), 'ايبسويتش'), true);
+  assert.equal(JSON.stringify(fixture), before);
+});

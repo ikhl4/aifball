@@ -24,3 +24,19 @@ test('Arabic group labels retain regional and hierarchical distinctions', () => 
 test('Tottenham Hotspur is translated for Arabic profile headings and competition rows', () => {
  assert.equal(name('Tottenham Hotspur'), 'توتنهام هوتسبير');
 });
+
+test('full provider labels preserve the original reverse search hint', () => {
+  for (const [full, short, ar] of [
+    ['Hull City', 'Hull', 'هال سيتي'],
+    ['Leeds United', 'Leeds', 'ليدز يونايتد'],
+    ['Ipswich Town', 'Ipswich', 'إيبسويتش تاون'],
+  ]) {
+    assert.equal(name(full), ar);
+    assert.equal(name(short), ar);
+    assert.equal(moduleObject.exports.footballNameForSearch(ar), short);
+  }
+  assert.equal(name(' HULL   CITY '), 'هال سيتي');
+  assert.equal(name('Hull City U21'), null);
+  assert.equal(name('Bristol City'), 'بريستول سيتي');
+  assert.equal(name('Bristol Rovers'), 'بريستول روفرز');
+});
