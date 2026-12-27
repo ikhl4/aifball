@@ -1,4 +1,4 @@
-import { createChatAnswer } from './chat-stream';
+import { verifiedChatStream } from './chat-stream';
 import { findHighlightVideo } from './highlight-video';
 import { youtubeVideoId } from './summary-presentation';
 
@@ -56,35 +56,6 @@ export async function verifySummaryAnswer(answer: string, signal?: AbortSignal, 
   return answer;
 }
 
-/** Buffer summary deltas until publisher/date verification finishes; keep Dify IDs and end order. */
-export function verifiedSummaryStream(upstream: ReadableStream<Uint8Array>, signal?: AbortSignal, verify = verifySummaryAnswer): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder(), decoder = new TextDecoder(); let reader: ReadableStreamDefaultReader<Uint8Array>;
-  return new ReadableStream({ async start(out) {
-    const accumulated = createChatAnswer();
-    reader = upstream.getReader(); let buffer = '', answer = '', meta: any = {}, end: any = null;
-    const send = (e: any) => out.enqueue(encoder.encode('data: ' + JSON.stringify(e) + '\n\n'));
-    const frame = (raw: string) => {
-      const data = raw.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
-      if (!data || data === '[DONE]') return; let e: any; try { e = JSON.parse(data); } catch { return; }
-      const next = accumulated.apply(e);
-      if (next !== null) { answer = next; meta = { ...e, answer: undefined }; }
-      else if (e.event === 'message_end') end = e; else send(e);
-    };
-    try {
-      while (true) {
-        const { done, value } = await reader.read(); buffer += decoder.decode(value, { stream: !done });
-        buffer = buffer.replace(/\r\n/g, '\n'); let boundary;
-        while ((boundary = buffer.indexOf('\n\n')) >= 0) { frame(buffer.slice(0, boundary)); buffer = buffer.slice(boundary + 2); }
-        if (done) break;
-      }
-      if (buffer.trim()) frame(buffer);
-      if (!end) throw Error('INCOMPLETE_STREAM');
-      const verified = await verify(answer, signal);
-      if (signal?.aborted) throw Error('ABORTED');
-      send({ ...meta, event: 'message', answer: verified }); send(end); out.close();
-    } catch {
-      if (signal?.aborted) out.error(new Error('ABORTED'));
-      else { send({ event: 'error', message: 'لم يكتمل التحقق من الملخص. أعد المحاولة.' }); out.close(); }
-    } finally { reader.releaseLock(); }
-  }, cancel() { return reader?.cancel(); } });
+export function verifiedSummaryStream(upstream: ReadableStream<Uint8Array>, signal?: AbortSignal, verify = verifySummaryAnswer) {
+  return verifiedChatStream(upstream, signal, verify, 'لم يكتمل التحقق من الملخص. أعد المحاولة.');
 }

@@ -1493,6 +1493,17 @@ export default function FootPlayChat() {
       if (!renderFrame) renderFrame = window.requestAnimationFrame(paintAnswer);
     };
 
+    // Never retry a generation or show a raw provider error to the user.
+    const showRequestLimit = (status: number) => {
+      if (status !== 429 && status !== 413) return false;
+      if (!controller.signal.aborted && activeRequest.current === controller) {
+        update(status === 429
+          ? t('وصلت الطلبات إلى الحد المسموح. انتظر قليلًا ثم أعد المحاولة.', 'Request limit reached. Wait a moment and try again.')
+          : t('حجم الطلب أكبر من المسموح. قلّل حجم المرفقات أو اختصر الرسالة.', 'Request too large. Use smaller attachments or shorten the message.'));
+      }
+      return true;
+    };
+
     try {
       // Signed-in text requests use the durable Render worker when configured.
       // If not configured, preserve the existing streaming Dify behavior.
@@ -1533,6 +1544,7 @@ export default function FootPlayChat() {
           signal: controller.signal,
         });
 
+        if (!upload.ok && showRequestLimit(upload.status)) return;
         if (!upload.ok) throw new Error('تعذر رفع الصورة.');
 
         const data = await upload.json();
@@ -1568,6 +1580,7 @@ export default function FootPlayChat() {
         signal: controller.signal,
       });
 
+      if (!res.ok && showRequestLimit(res.status)) return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (!res.body) throw new Error('لا يوجد تدفق استجابة من الخادم.');
 

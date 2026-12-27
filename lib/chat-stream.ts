@@ -58,12 +58,15 @@ export function normalizePlayerMarkup(text: string): string {
 
 /** Decode UTF-8 across arbitrary network boundaries and release/cancel on exit. */
 export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEvent: (event: ChatEvent) => boolean | void,
-  onChunk?: () => void, options: { idleTimeoutMs?: number } = {}) {
+  onChunk?: () => void, options: { idleTimeoutMs?: number; signal?: AbortSignal } = {}) {
   const reader = stream.getReader(), decoder = new TextDecoder();
   let buffer = '', exhausted = false;
+  const abort = () => { void reader.cancel().catch(() => {}); };
+  options.signal?.addEventListener('abort', abort, { once: true });
   const frame = (raw: string) => { const event = parseSSEFrame(raw); return event ? onEvent(event) !== false : true; };
   try {
     while (true) {
+      if (options.signal?.aborted) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let result: ReadableStreamReadResult<Uint8Array>;
       try {
@@ -72,6 +75,7 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
           new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('CHAT_STREAM_IDLE')), options.idleTimeoutMs ?? 90000); }),
         ]);
       } finally { clearTimeout(timer); }
+      if (options.signal?.aborted) return;
       const { done, value } = result;
       if (done) { exhausted = true; buffer += decoder.decode(); break; }
       onChunk?.();
@@ -85,7 +89,60 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
     }
     if (buffer.trim()) frame(buffer);
   } finally {
+    options.signal?.removeEventListener('abort', abort);
     if (!exhausted) await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+/** The page stops reading on workflow_finished. Hold both completion events
+ * until the verified answer is ready, but let progress and media pass through.
+ * Direct chat and moderation replies can end without ever starting a workflow.
+ */
+export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal: AbortSignal | undefined,
+  verify: (answer: string, signal: AbortSignal) => Promise<string>, failure: string) {
+  const lifetime = new AbortController();
+  const abort = () => lifetime.abort();
+  return new ReadableStream<Uint8Array>({
+    async start(out) {
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) abort();
+      const encoder = new TextEncoder(), accumulated = createChatAnswer();
+      const send = (e: ChatEvent) => out.enqueue(encoder.encode('data: ' + JSON.stringify(e) + '\n\n'));
+      let answer = '', meta: ChatEvent = {}, started = false;
+      let end: ChatEvent | undefined, finish: ChatEvent | undefined;
+      try {
+        await consumeChatStream(upstream, event => {
+          if (event.event === 'error') throw Error('CHAT_FAILED');
+          if (event.event === 'workflow_started') started = true;
+          if (event.event === 'workflow_finished') {
+            if ((event.data as ChatEvent | undefined)?.status !== 'succeeded') throw Error('WORKFLOW_FAILED');
+            finish = event;
+            return false;
+          }
+          if (event.event === 'message_end') {
+            end = event;
+            return started;
+          }
+          const next = accumulated.apply(event);
+          if (next !== null) { answer = next; meta = event; }
+          else send(event);
+        }, undefined, { signal: lifetime.signal });
+
+        if (!end || (started && !finish)) throw Error('INCOMPLETE_STREAM');
+        const verified = await verify(answer, lifetime.signal);
+        if (lifetime.signal.aborted) throw Error('ABORTED');
+        send({ ...meta, event: 'message', answer: verified });
+        send(end);
+        if (finish) send(finish);
+        out.close();
+      } catch {
+        if (lifetime.signal.aborted) out.error(new Error('ABORTED'));
+        else { send({ event: 'error', message: failure }); out.close(); }
+      } finally {
+        signal?.removeEventListener('abort', abort);
+      }
+    },
+    cancel: abort,
+  });
 }
