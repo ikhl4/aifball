@@ -37,33 +37,34 @@ const arNames: Record<string, string> = {
   'Coco Gauff':'كوكو غوف','Elena Rybakina':'إيلينا ريباكينا',
 };
 const local = (v: unknown) => arNames[str(v)] || str(v);
-async function json(url: string) {
-  const response = await fetch(url, { next: { revalidate: 1800 }, signal: AbortSignal.timeout(9500), headers: { Accept: 'application/json' } });
+async function json(url: string, signal?:AbortSignal) {
+  const response = await fetch(url, { next: { revalidate: 1800 }, signal: signal || AbortSignal.timeout(9500), headers: { Accept: 'application/json' } });
   if (!response.ok) throw Error('Provider unavailable');
   return response.json() as Promise<any>;
 }
-async function tennis(code: string): Promise<RankResult> {
-  const payload = await json('https://site.api.espn.com/apis/site/v2/sports/tennis/'+code.toLowerCase()+'/rankings');
+async function tennis(code: string, english:boolean, signal?:AbortSignal): Promise<RankResult> {
+  const payload = await json('https://site.api.espn.com/apis/site/v2/sports/tennis/'+code.toLowerCase()+'/rankings',signal);
   const ranks: any[] = payload?.rankings?.[0]?.ranks || [];
   const entries = ranks.flatMap(item => {
     const rank = numeric(item.current);
-    const name = local(item?.athlete?.displayName);
+    const name = (english?str:local)(item?.athlete?.displayName);
     const pts = numeric(item.points);
     return rank && name && pts !== null ? [{rank, name, value: String(pts), secondary: str(item?.athlete?.citizenshipCountry), logo: validImage(item?.athlete?.flag)}] : [];
   }).sort((a: Entry,b: Entry) => a.rank-b.rank).slice(0,100);
   return { title:code==='ATP'?'التصنيف العالمي للتنس – رجال':'التصنيف العالمي للتنس – سيدات',metric:'النقاط',source:'ESPN (ATP/WTA)',entries };
 }
-async function f1(code: string): Promise<RankResult> {
+async function f1(code: string, english:boolean, signal?:AbortSignal): Promise<RankResult> {
   const kind = code === 'F1_DRIVERS' ? 'driverstandings' : 'constructorstandings';
   const season = new Date().getUTCFullYear();
-  const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100');
+  const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100',signal);
   const lists: any[] = payload?.MRData?.StandingsTable?.StandingsLists || [];
+  if (String(lists[0]?.season)!==String(season)) throw Error('Season mismatch');
   const standings: any[] = lists[0]?.[kind === 'driverstandings' ? 'DriverStandings' : 'ConstructorStandings'] || [];
   const entries = standings.flatMap(item => {
     const rank=numeric(item.position), points=numeric(item.points);
     const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
     return rank && points !== null && str(person) ? [{
-      rank, name:local(person), value:String(points),
+      rank, name:(english?str:local)(person), value:String(points),
       secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
     }] : [];
   }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
@@ -103,7 +104,9 @@ export async function GET(request: Request) {
   if(!['ATP','WTA','F1_DRIVERS','F1_TEAMS',...Object.keys(leagues)].includes(code))
     return NextResponse.json({error:'بطولة غير مدعومة'}, {status:400});
   try {
-    const result = code==='ATP'||code==='WTA' ? await tennis(code) : code.startsWith('F1_') ? await f1(code) : await espn(code);
+    const english=new URL(request.url).searchParams.get('lang')==='en';
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(9500)]);
+    const result = code==='ATP'||code==='WTA' ? await tennis(code,english,signal) : code.startsWith('F1_') ? await f1(code,english,signal) : await espn(code);
     if(!result.entries.length) return NextResponse.json({error:'لا تتوفر بيانات تصنيف مؤكدة حاليًا',source:result.source,entries:[]}, {status:404});
     return NextResponse.json(result,{headers:{'Cache-Control':'public, s-maxage=600, stale-while-revalidate=1800'}});
   } catch {

@@ -100,7 +100,8 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
  * Direct chat and moderation replies can end without ever starting a workflow.
  */
 export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal: AbortSignal | undefined,
-  verify: (answer: string, signal: AbortSignal, conversationId?: string) => Promise<string>, failure: string) {
+  verify: (answer: string, signal: AbortSignal, conversationId?: string, progress?: (value: string) => void, onRetry?: () => void) => Promise<string>, failure: string,
+  allowPreview?: (value:string) => boolean) {
   const lifetime = new AbortController();
   const abort = () => lifetime.abort();
   return new ReadableStream<Uint8Array>({
@@ -110,6 +111,16 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
       const encoder = new TextEncoder(), accumulated = createChatAnswer();
       const send = (e: ChatEvent) => out.enqueue(encoder.encode('data: ' + JSON.stringify(e) + '\n\n'));
       let answer = '', meta: ChatEvent = {}, started = false;
+      // Only ordinary prose opts in. Summary/report verifiers continue to buffer.
+      // Emit deltas for append-only answers and reset on Agent finals or moderation.
+      let visible = '';
+      const publish = (value:string) => {
+        if (lifetime.signal.aborted || visible === value) return;
+        const append = value.startsWith(visible);
+        send({event:append?'message':'message_replace', answer:append?value.slice(visible.length):value,
+          conversation_id:meta.conversation_id||end?.conversation_id, message_id:meta.message_id});
+        visible=value;
+      };
       let end: ChatEvent | undefined, finish: ChatEvent | undefined;
       try {
         await consumeChatStream(upstream, event => {
@@ -125,15 +136,31 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
             return started;
           }
           const next = accumulated.apply(event);
-          if (next !== null) { answer = next; meta = event; }
-          else send(event);
+          if (next !== null) {
+            answer = next; meta = event;
+            if (allowPreview) {
+              if (event.event === 'message_replace') {
+                publish(allowPreview(answer) ? answer : '');
+              } else if (allowPreview(answer)) {
+                if (!visible || !answer.startsWith(visible) || answer.length-visible.length>=8 || /[.!؟?\n]$/.test(answer)) publish(answer);
+              } else if (visible) publish('');
+            }
+          }
+          else if (event.event === 'agent_thought') {
+            // Only an allowlisted phase leaves the verification wrapper, not
+            // the agent's reasoning, observations or query.
+            if (typeof event.tool === 'string' && /search|ddg|duckduckgo|web.?scrap|fetch.?page|read.?url/i.test(event.tool))
+              send({event:'agent_thought',tool:/search|ddg|duckduckgo/i.test(event.tool)?'search':'webscraper'});
+          } else send(event);
         }, undefined, { signal: lifetime.signal });
 
         if (!end || (started && !finish)) throw Error('INCOMPLETE_STREAM');
         const conversation=meta.conversation_id||end.conversation_id;
-        const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined);
+        const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined, allowPreview ? publish : undefined,
+          () => { if (!lifetime.signal.aborted) send({event:'aifball_lookup_retry'}); });
         if (lifetime.signal.aborted) throw Error('ABORTED');
-        send({ ...meta, event: 'message', answer: verified });
+        if (allowPreview && visible) publish(verified);
+        else send({ ...meta, event: 'message', answer: verified });
         send(end);
         if (finish) send(finish);
         out.close();
