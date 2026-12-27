@@ -71,7 +71,12 @@ function noEvidence(answer:string) {
 function canStreamProse(answer:string) {
   const lead=answer.trimStart();
   if(lead.length<9 || miss.startsWith(lead.toUpperCase()) || /<aifball-|\x60\x60\x60|AIFBALL_AR_/i.test(answer))return false;
-  return !noEvidence(answer) && !/^(?:[\s#*_>-]*)(?:عذر|للأسف|للاسف|أعتذر|اعتذر|لم |لا |تعذ|ما |sorry|unfortunately|I |no )/i.test(lead);
+  if(noEvidence(answer))return false;
+  // A negative explanation ("لا يعني ذلك…") isn't a failed lookup.
+  // Release only complete, unambiguous openings; hold partial refusals.
+  const start=lead.replace(/^[\s#*_>-]+/,'').normalize('NFKD').replace(/[\p{M}ـ]/gu,'');
+  if(/^(?:لا (?:يعني|تعني|يحسب|تحسب|يشترط|يتطلب|يعتبر|تعتبر|يعد|تعد|تحتاج|يمكن اعتبار) |ما (?:يعني|تعني|ينحسب|تنحسب) |no (?:player|team|club|goal|penalty|offside) (?:can|may|is|has|was|will|counts)\b|i (?:would|think|recommend|suggest|prefer)\b)/i.test(start))return true;
+  return !/^(?:[\s#*_>-]*)(?:عذر|للأسف|للاسف|أعتذر|اعتذر|لم |لا |تعذ|ما |sorry|unfortunately|I |no )/i.test(lead);
 }
 
 // A completed lookup with no evidence can trigger ONE alternate-language search.

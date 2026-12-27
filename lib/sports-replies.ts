@@ -50,7 +50,7 @@ const definitions = [
     topic:/^(?:ال)?(?:ايس|ace|ارسال ساحق) (?:في (?:كرة )?التنس|بالتنس|in tennis)$/,
     ar:'**الإيس في التنس** إرسال صحيح ينزل داخل مربع الإرسال المطلوب ويفوز به المرسل بالنقطة من دون أن يلمس الخصم الكرة.\n\nإذا لمسها الخصم بمضربه وما قدر يرجعها، المرسل يكسب النقطة لكن ما تُحسب له «إيس».',
     en:'**An ace** is a legal serve that lands in the correct service box and wins the point without the receiver touching it. If the receiver touches the serve but fails to return it, it is not an ace.',
-    source:'[ATP · Tennis Explained](https://www.atptour.com/en/news/tennis-explained-learn-the-game)',
+    source:'[USTA · Tennis Terms](https://www.usta.com/en/home/improve/tips-and-instruction/national/tennis-terms-definitions.html)',
   }
 ];
 

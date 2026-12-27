@@ -60,3 +60,36 @@ test('Tennis and F1 clarification chips map to the correct live ranking request'
    for(const chip of conceptQuestions(a,locale==='en'))assert.match(rankingFollowup(chip,a),pattern);
  }
 });
+
+test('A negative explanation can start immediately, without waiting for the final packet', async()=>{
+ const {bilingualStream}=shared('lib/club-search');
+ const {parseSSEFrame}=shared('lib/chat-stream');
+ const packet=answer=>new TextEncoder().encode('data: '+JSON.stringify({event:'message',answer})+'\n\n');
+ for(const lead of ['**لا تعني قيمة xG** احتمال الفوز.','ما ينحسب تسلل لمجرد الوقوف.','No player can be penalised solely for that position.','I would compare both sides under the same conditions.']){
+   let sender;
+   const abort=new AbortController();
+   const stream=new ReadableStream({start(c){sender=c;}});
+   const reader=bilingualStream(stream,abort.signal,async()=>{throw Error('unexpected search')},'error',true).getReader();
+   sender.enqueue(packet(lead));
+   const part=await reader.read();
+   assert.equal(parseSSEFrame(new TextDecoder().decode(part.value)).answer,lead);
+   abort.abort();await reader.cancel();
+ }
+});
+test('A failed lookup never flashes a refusal before the alternate language result',async()=>{
+ const {bilingualStream}=shared('lib/club-search');
+ const {consumeChatStream}=shared('lib/chat-stream');
+ const wire=a=>new ReadableStream({start(c){
+  for(const row of [{event:'message',answer:a},{event:'message_end'}])c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(row)+'\n\n'));
+  c.close();
+ }});
+ for(const a of ['لا توجد معلومات كافية','No reliable data available',"I couldn't verify the result."]){
+  let retries=0;
+  const out=bilingualStream(wire(a),new AbortController().signal,async()=>{retries++;return new Response(wire('جواب آخر تم توثيقه.'))},'error',true);
+  const visible=[];
+  await consumeChatStream(out,e=>{if(e.answer)visible.push(e.answer)});
+  assert.equal(retries,1);
+  assert.ok(visible.length);
+  assert.ok(visible.every(v=>v==='جواب آخر تم توثيقه.'));
+ }
+});
