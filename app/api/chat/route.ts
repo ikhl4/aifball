@@ -467,14 +467,14 @@ export async function POST(req: Request) {
       : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
     const style=!sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
       ? replyStyle(query,Boolean(conversation_id)) : '';
-    const lookup = (stage:'arabic'|'english'|'agent', signal:AbortSignal, thread?:string) => fetch(url, {
+    const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
       signal, body:JSON.stringify({inputs:{},query:guidedQuery+searchInstructions(query,body.language,stage,sport?.[1])+style,
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
     });
 
     const difyStarted = performance.now();
-    const apiRes = await lookup(bilingual?'arabic':'agent',req.signal);
+    const apiRes = await lookup(bilingual?(locale==='en'?'english-first':'arabic'):'agent',req.signal);
 
     if (!apiRes.ok) {
       await apiRes.body?.cancel();
@@ -553,7 +553,7 @@ export async function POST(req: Request) {
     // إرجاع الـ Stream مباشرة للواجهة الأمامية
     if(observedBody && bilingual) {
       const failure=english?'Could not verify the requested information.':'تعذّر التحقق من المعلومات المطلوبة الآن.';
-      observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup('english',signal,thread),failure,
+      observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup(locale==='en'?'arabic-retry':'english',signal,thread),failure,
         !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture);
     }
     return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedSummaryStream(observedBody, req.signal, (answer, signal) => presentHistoryAnswer(answer, historical, signal)) : observedBody && matchSummary && !hasImage && !wantsDesign

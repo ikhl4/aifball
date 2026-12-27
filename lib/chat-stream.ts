@@ -100,7 +100,7 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
  * Direct chat and moderation replies can end without ever starting a workflow.
  */
 export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal: AbortSignal | undefined,
-  verify: (answer: string, signal: AbortSignal, conversationId?: string, progress?: (value: string) => void) => Promise<string>, failure: string,
+  verify: (answer: string, signal: AbortSignal, conversationId?: string, progress?: (value: string) => void, onRetry?: () => void) => Promise<string>, failure: string,
   allowPreview?: (value:string) => boolean) {
   const lifetime = new AbortController();
   const abort = () => lifetime.abort();
@@ -139,17 +139,25 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
           if (next !== null) {
             answer = next; meta = event;
             if (allowPreview) {
-              if (allowPreview(answer)) {
-                if (!visible || !answer.startsWith(visible) || answer.length-visible.length>=22 || /[.!؟?\n]$/.test(answer)) publish(answer);
+              if (event.event === 'message_replace') {
+                publish(allowPreview(answer) ? answer : '');
+              } else if (allowPreview(answer)) {
+                if (!visible || !answer.startsWith(visible) || answer.length-visible.length>=8 || /[.!؟?\n]$/.test(answer)) publish(answer);
               } else if (visible) publish('');
             }
           }
-          else send(event);
+          else if (event.event === 'agent_thought') {
+            // Only an allowlisted phase leaves the verification wrapper, not
+            // the agent's reasoning, observations or query.
+            if (typeof event.tool === 'string' && /search|ddg|duckduckgo|web.?scrap|fetch.?page|read.?url/i.test(event.tool))
+              send({event:'agent_thought',tool:/search|ddg|duckduckgo/i.test(event.tool)?'search':'webscraper'});
+          } else send(event);
         }, undefined, { signal: lifetime.signal });
 
         if (!end || (started && !finish)) throw Error('INCOMPLETE_STREAM');
         const conversation=meta.conversation_id||end.conversation_id;
-        const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined, allowPreview ? publish : undefined);
+        const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined, allowPreview ? publish : undefined,
+          () => { if (!lifetime.signal.aborted) send({event:'aifball_lookup_retry'}); });
         if (lifetime.signal.aborted) throw Error('ABORTED');
         if (allowPreview && visible) publish(verified);
         else send({ ...meta, event: 'message', answer: verified });

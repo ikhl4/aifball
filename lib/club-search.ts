@@ -27,7 +27,7 @@ export function researchQuestion(query:string) {
   return !/^(?:ترجم|لخص النص|اعد صياغ|صمم|ارسم|اكتب (?:لي )?(?:قصيده|تغريد|منشور)|اختبرني|لعبه|لغز|translate\b|rewrite\b|draw\b|design\b|quiz\b)/i.test(q);
 }
 
-export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'='agent', sport?:string) {
+export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'|'english-first'|'arabic-retry'='agent', sport?:string) {
   const locale=answerLocale(query,ui);
   const teams=sport?[]:clubMentions(query).slice(0,6);
   const names=teams.map(c=>c.ar+' = '+c.en).join('؛ ');
@@ -40,10 +40,15 @@ export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arab
     /اخبار|news/i.test(scope)?'football news':'football';
   const years=query.match(/[0-9٠-٩]{4}(?:[-/][0-9٠-٩]{2,4})?/g)?.slice(0,3).join(' ')||'';
   const englishHint=stage==='english' && sport?' Search in English: '+sport+' '+years+'. Preserve the sport, competition, category and individual in the translated search. ':stage==='english' && teams.length?' Search: '+[...teams.map(c=>c.en),topic,years].join(' ').trim()+'. ':'';
-  const order=stage==='arabic'
+  const order=stage==='english-first'
+    ? 'When external evidence is needed, search in English first with official names and the requested time range. If insufficient, output only '+miss+' to continue in Arabic. Never print a search preamble.'
+    : stage==='arabic-retry'
+    ? 'لم تكفِ المصادر الإنجليزية. ابحث الآن بالعربية بأسماء الجهات والفرق العربية الصحيحة مع حفظ التاريخ والبطولة والفئة. لا تكرر البحث السابق أو رمز المحاولة. أجب بالإنجليزية ما لم يطلب المستخدم لغة أخرى.'
+    : stage==='arabic'
     ? 'إذا احتاج السؤال معلومات خارجية، ابحث فعليًا بالأسماء العربية المصححة أولاً في المصادر العربية. لا يشترط وجود اسم نادٍ، واستعمل سياق المحادثة للأسئلة التابعة. إذا لم تجد أدلة كافية للإجابة أو وجدت معلومات ناقصة فقط، لا تعرض للمستخدم رسالة عدم العثور. أخرج الرمز '+miss+' وحده لإكمال البحث تلقائيًا.'
     : stage==='english'
       ? 'لم تكفِ المصادر العربية. نفذ الآن بحثاً جديداً بالإنجليزية عبر أداة البحث بالاسم الإنجليزي الرسمي للفريق أو اللاعب أو البطولة المقصودة، حتى إن لم يرد اسمها في قاموس الأندية. ترجم السؤال مع الحفاظ على البطولة والموسم والتاريخ ونوع الإحصائية، وراجع موقع النادي أو الدوري والمصادر الموثوقة. لا تكرر البحث العربي أو رمز المحاولة. إذا لم يكفِ الإنجليزي جرّب لغة البطولة.'
+      : locale==='en' ? 'If needed, search in English first, then in Arabic if the evidence is insufficient. Keep the answer in the requested language.'
       : 'عند الحاجة للمصادر ابدأ بالبحث بالعربية، وإذا غابت الإجابة أو كانت ناقصة ابحث تلقائياً بالإنجليزية بترجمة السؤال والاسم الرسمي، ثم بلغة البطولة عند الحاجة. لا تعتبر فشل البحث العربي دليلاً على عدم وجود المعلومة.';
   const replyRule=locale==='ar'?' اكتب الجواب النهائي والعناوين بالعربية حتى لو كانت الأدلة إنجليزية بالكامل.':
     locale==='en'?' Answer in English even when the evidence is Arabic.':'';
@@ -64,21 +69,22 @@ function noEvidence(answer:string) {
 // in the visible reply while the agent is deciding whether to search again.
 function canStreamProse(answer:string) {
   const lead=answer.trimStart();
-  if(lead.length<16 || /<aifball-|\x60\x60\x60|AIFBALL_AR_/i.test(answer))return false;
+  if(lead.length<9 || miss.startsWith(lead.toUpperCase()) || /<aifball-|\x60\x60\x60|AIFBALL_AR_/i.test(answer))return false;
   return !noEvidence(answer) && !/^(?:[\s#*_>-]*)(?:عذر|للأسف|للاسف|أعتذر|اعتذر|لم |لا |تعذ|ما |sorry|unfortunately|I |no )/i.test(lead);
 }
 
-// A completed Arabic lookup with no evidence can trigger ONE new English search.
+// A completed lookup with no evidence can trigger ONE alternate-language search.
 // Never replay a failed dispatch, a partial stream, a paid background job, or an upload.
 export function bilingualStream(first:ReadableStream<Uint8Array>, signal:AbortSignal,
-  englishSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string, progressive=false) {
-  return verifiedChatStream(first,signal,async (answer,active,conversation,progress)=>{
+  alternateSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string, progressive=false) {
+  return verifiedChatStream(first,signal,async (answer,active,conversation,progress,onRetry)=>{
     if(active.aborted)return answer;
     if(!noEvidence(answer)) {
       if(answer.includes(miss))throw Error('INVALID_SEARCH_MARKER');
       return answer;
     }
-    const response=await englishSearch(active,conversation);
+    onRetry?.();
+    const response=await alternateSearch(active,conversation);
     if(!response.ok || !response.body){await response.body?.cancel(); throw Error('SEARCH_UNAVAILABLE');}
     let ended=false,started=false,finished=false,text='';
     const result=createChatAnswer();

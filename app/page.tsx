@@ -6,7 +6,8 @@ import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
 import { definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
-import { researchQuestion } from '../lib/club-search';
+import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
+import { answerLocale, researchQuestion } from '../lib/club-search';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
 import { playerLookupSeed } from '../lib/chat-intent';
@@ -934,7 +935,7 @@ export default function FootPlayChat() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [directHighlightLoading, setDirectHighlightLoading] = useState(false);
-  const [loadingSeconds, setLoadingSeconds] = useState(0);
+  const [replyStage, setReplyStage] = useState<ReplyPhase>('start');
   const [chatNotice, setChatNotice] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [conversationId, setConversationId] = useState('');
@@ -1183,15 +1184,7 @@ export default function FootPlayChat() {
   }, [messages.length, exploreMore]);
 
   useEffect(() => {
-    if (!loading) return;
-
-    setLoadingSeconds(0);
-    const id = window.setInterval(
-      () => setLoadingSeconds((number) => number + 1),
-      1000
-    );
-
-    return () => window.clearInterval(id);
+    if (!loading) setReplyStage('start');
   }, [loading]);
 
   useEffect(() => {
@@ -1468,6 +1461,7 @@ export default function FootPlayChat() {
       { role: 'assistant', content: lookupSeed, userQuery: query },
     ];
 
+    setReplyStage('start');
     setMessages(initial);
     // Persist the question immediately so iOS page suspension cannot erase it.
     saveSession(id, conversationId, initial);
@@ -1482,6 +1476,7 @@ export default function FootPlayChat() {
     const started = performance.now();
     let firstByteMs: number | null = null;
     let firstAnswerMs: number | null = null;
+    let firstDisplayMs: number | null = null;
     let streamedChunks = 0;
     let responseDone = false;
     let durableHandled = false;
@@ -1496,19 +1491,54 @@ export default function FootPlayChat() {
     };
     window.addEventListener('pagehide', persistOnBackground);
     document.addEventListener('visibilitychange', persistOnBackground);
-    let renderFrame = 0;
-    const paintAnswer = () => {
+    let renderFrame = 0, painted = lookupSeed, lastPaint = 0;
+    let finishPaint: (() => void) | undefined;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ownsView = () => !controller.signal.aborted && activeRequest.current === controller && activeRequestSession.current === id;
+    const paintAnswer = (now: number) => {
       renderFrame = 0;
-      if (!controller.signal.aborted && activeRequest.current === controller && activeRequestSession.current === id) setMessages(latest);
+      if (!ownsView()) { finishPaint?.(); return; }
+      const target = latest[latest.length - 1];
+      // At most one React pass per two 60Hz frames for bursts, never wait
+      // for a second network packet to paint the initial words.
+      if (!painted || now - lastPaint >= 28 || !target.content.startsWith(painted)) {
+        painted = nextProseFrame(painted, target.content, reduced || document.hidden);
+        if (firstDisplayMs === null && painted && painted !== lookupSeed) firstDisplayMs = performance.now() - started;
+        lastPaint = now;
+        setMessages(painted === target.content ? latest :
+          [...base, { ...target, content: painted, thinkingTime: undefined }]);
+      }
+      if (painted !== target.content) renderFrame = window.requestAnimationFrame(paintAnswer);
+      else finishPaint?.();
     };
-    const update = (content: string, elapsed?: number) => {
-      latest = [
-        ...latest.slice(0, -1),
-        { ...latest[latest.length - 1], content, thinkingTime: elapsed },
-      ];
-      // Keep the answer streaming while avoiding a React render and
-      // localStorage write for every incoming token.
-      if (!renderFrame) renderFrame = window.requestAnimationFrame(paintAnswer);
+    const update = (content: string, elapsed?: number, replace = false) => {
+      latest = [...base, { ...latest[latest.length - 1], content, thinkingTime: elapsed }];
+      if (replace || !content.startsWith(painted)) {
+        // A correction must immediately invalidate every queued preview.
+        if (renderFrame) window.cancelAnimationFrame(renderFrame);
+        renderFrame = 0;
+        painted = content;
+        if (ownsView()) setMessages(latest);
+      } else if (painted !== content && !renderFrame) {
+        renderFrame = window.requestAnimationFrame(paintAnswer);
+      }
+    };
+    const drainProse = async () => {
+      if (!renderFrame || reduced || document.hidden || !ownsView()) return;
+      // Never hold completion indefinitely for a throttled/background tab.
+      await new Promise<void>(resolve => {
+        const finish = () => {
+          window.clearTimeout(deadline);
+          controller.signal.removeEventListener('abort', finish);
+          document.removeEventListener('visibilitychange', finish);
+          finishPaint = undefined;
+          resolve();
+        };
+        const deadline = window.setTimeout(finish, 320);
+        finishPaint = finish;
+        controller.signal.addEventListener('abort', finish, { once: true });
+        document.addEventListener('visibilitychange', finish, { once: true });
+      });
     };
 
     // Never retry a generation or show a raw provider error to the user.
@@ -1616,12 +1646,14 @@ export default function FootPlayChat() {
         }
         if (event.event === 'workflow_started') workflowStarted = true;
         if (controller.signal.aborted || activeRequest.current !== controller) return false;
+        const phase = replyPhase(event);
+        if (phase && !receivedAnswer && ownsView()) setReplyStage(phase);
         const next = streamedAnswer.apply(event);
         if (next !== null) {
           answer = next;
           if (firstAnswerMs === null && event.event !== 'aifball_player_seed' && answer.length > 0) firstAnswerMs = performance.now() - started;
           receivedAnswer = answer.trim().length > 0;
-          update(answer);
+          update(answer, undefined, event.event === 'message_replace');
         }
         if ((event.event === 'message_end' && !workflowStarted) || event.event === 'workflow_finished') {
           responseDone = true;
@@ -1633,6 +1665,7 @@ export default function FootPlayChat() {
         if (firstByteMs === null) firstByteMs = performance.now() - started;
       });
 
+      if (receivedAnswer && responseDone) await drainProse();
       if (receivedAnswer && !responseDone) {
         update(`${answer}\n\n${t('انقطع الاتصال قبل اكتمال الرد.', 'The connection ended before the reply finished.')}`);
       }
@@ -1679,6 +1712,7 @@ export default function FootPlayChat() {
         console.info('[AiFBall chat performance]', {
           firstByteMs: firstByteMs === null ? null : Math.round(firstByteMs),
           firstAnswerMs: firstAnswerMs === null ? null : Math.round(firstAnswerMs),
+          firstDisplayMs: firstDisplayMs === null ? null : Math.round(firstDisplayMs),
           totalMs: Math.round(performance.now() - started),
           streamedChunks,
           completed: responseDone,
@@ -2190,7 +2224,7 @@ export default function FootPlayChat() {
           </div>
         )) : (
           <div className="space-y-3 sm:space-y-6 pb-4">
-            <style>{`@keyframes aifball-word-enter { from { opacity: 0; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 450ms ease-in-out both; } .aifball-stream-row { animation: aifball-word-enter 550ms ease-in-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
+            <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) =>
               msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
                 <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
@@ -2439,8 +2473,7 @@ export default function FootPlayChat() {
                   <circle cx="32" cy="32" r="30" fill="#00865e"/>
                   <path d="M32 16l15 11-6 18H23l-6-18z M32 16V2 M47 27l14-8 M41 45l9 12 M23 45l-9 12 M17 27L3 19" stroke="white" strokeWidth="2.5" strokeLinejoin="round" fill="none"/>
                 </svg>
-                <span>{t('جاري البحث في مصادر فوتبلاي الرياضية…', 'Generating answer…')}</span>
-                <span className="tabular-nums opacity-70">{loadingSeconds}{t(' ث', ' s')}</span>
+                <span>{waitLabel(replyStage, answerLocale(messages[messages.length - 1]?.userQuery || '', language) === 'en')}</span>
               </div>
             )}
 
