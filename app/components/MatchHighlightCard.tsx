@@ -1,8 +1,10 @@
 'use client';
+import { clubNameAr } from '../../lib/football-names-ar';
 import ChatVideoCard from './ChatVideoCard';
 import { youtubeVideoId } from '../../lib/summary-presentation';
 
-export default function MatchHighlightCard({ attrs, isDark = true }: { attrs: Record<string, string>; isDark?: boolean }) {
+export default function MatchHighlightCard({ attrs: original, isDark = true }: { attrs: Record<string, string>; isDark?: boolean }) {
+  const attrs: Record<string,string> = { ...original, home: clubNameAr(original.home || ''), away: clubNameAr(original.away || '') };
   const id = youtubeVideoId(attrs.video_url || ''), verified = attrs.video_status === 'found';
   const goals = (attrs.goals || '').split(';').map(s => s.split('|')).filter(row => row[0]?.trim() && row[1]?.trim());
   const sources = (() => { try { const u = new URL(attrs.source_url); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } })();

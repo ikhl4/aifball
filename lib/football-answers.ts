@@ -1,6 +1,6 @@
 import { COMPETITIONS } from './competitions';
 import { calendarYear, domestic, seasonFor, type Fixture, type Schedule, type Side } from './league-fixtures';
-import { footballNameInArabic } from './football-names-ar';
+import { footballNameInArabic, teamSearchNames } from './football-names-ar';
 
 const normalize = (s:string) => s.normalize('NFKC').toLowerCase()
   .replace(/[٠-٩]/g, d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -34,7 +34,7 @@ export function footballIntent(query:string):Intent|undefined{
 
 const dayKey=(ms:number)=>new Date(ms+10800000).toISOString().slice(0,10);
 const safe=(s:string)=>s.replace(/[<>\[\]*_`|\r\n]/g,' ').trim();
-const teamName=(s:Side)=>safe(s.arabic||footballNameInArabic(s.name)||s.name);
+const teamName=(s:Side)=>safe(footballNameInArabic(s.name)||s.arabic||s.name);
 const title=(code:string,year:number)=>COMPETITIONS[code].ar+' · '+year+(calendarYear(code)?'':'/'+String(year+1).slice(-2));
 export function scheduleAnswer(intent:Intent,data:Schedule,now:number):string|undefined{
   const {code,kind,number,team}=intent;
@@ -46,7 +46,7 @@ export function scheduleAnswer(intent:Intent,data:Schedule,now:number):string|un
     games=data.games.filter(g=>dayKey(g.time)===date);
     heading='مباريات '+date;
   }else if(kind==='next'&&team){
-    const names=new Set(data.games.flatMap(g=>[g.home,g.away]).filter(s=>[teamName(s),s.name].some(n=>normalize(n)===team)).map(s=>s.name));
+    const names=new Set(data.games.flatMap(g=>[g.home,g.away]).filter(s=>[teamName(s),...teamSearchNames(s.name)].some(n=>normalize(n)===team)).map(s=>s.name));
     if(names.size!==1)return;
     games=available.filter(g=>names.has(g.home.name)||names.has(g.away.name)).slice(0,1);
     heading='أقرب مباراة مجدولة في الدوري حسب البيانات المتاحة';
@@ -100,7 +100,7 @@ export function rankingAnswer(intent:Intent,data:any,year:number):string|undefin
   if(!players[0].value)return;
   const cutoff=players[Math.min(4,players.length-1)].value;
   const rows=players.filter((p:any)=>p.value>=cutoff&&p.value>0).map((p:any)=>
-    '- '+safe(p.name)+(p.team?' ('+safe(p.team)+')':'')+' · '+p.value);
+    '- '+safe(p.name)+(p.team?' ('+teamName({name:p.team,logo:''})+')':'')+' · '+p.value);
   return '**'+(kind==='goals'?'ترتيب الهدافين بالأهداف':'ترتيب صناع اللعب بالتمريرات الحاسمة')+'**\n\n'+rows.join('\n')+suffix;
 }
 

@@ -8,7 +8,7 @@ import AppleSportsCenter from './AppleSportsCenter';
 import MatchSummary from './MatchSummary';
 import MatchReport from './MatchReport';
 import { filterLiveMatches, MATCH_FILTERS, matchFilterState, type MatchFilter } from '../../lib/live-match-filters';
-import { matchNameInArabic, matchNumberInArabic } from '../../lib/match-display-ar';
+import { footballDisplayName, matchNumberInArabic } from '../../lib/match-display-ar';
 import { footballGroups, footballLeagues, type FootballBoard, type FootballEvent, type FootballTeam, type ScoresLanguage } from '../../lib/football-scoreboard';
 
 const dateOptions = [
@@ -105,7 +105,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
     [id, events.filter(event => getTeams(event).some(team => favorites.includes(team.id)))])) : matches;
   const filtered = filterLiveMatches(input, league === 'all-leagues' ? 'all' : league === 'all' ? 'other-world' : league, search, liveOnly ? 'live' : status);
   const visible = filtered.visible;
-  const display = (team: FootballTeam) => ar ? matchNameInArabic(teamName(team)) : teamName(team);
+  const display = (team: FootballTeam) => footballDisplayName(teamName(team),ar?'ar':'en');
   const timeFormat = new Intl.DateTimeFormat(ar ? 'ar-SA' : 'en-GB', { timeZone: 'Asia/Riyadh', hour: 'numeric', minute: '2-digit' });
   const priorities = Object.entries(visible).flatMap(([code, events]) => events.map((event: FootballEvent) => {
     const teams = getTeams(event);

@@ -1,8 +1,8 @@
 // Official-source highlights experiment; preview branch only, not merged to production.
-import { footballNameInArabic } from './football-names-ar';
+import { footballNameInArabic, clubMentions } from './football-names-ar';
 import { youtubeVideoId } from './summary-presentation';
 
-export const HIGHLIGHT_CHANNELS = ['beinsports', 'ittihadclub', 'theafchub', 'tod_bybein', 'thmanyahsports', 'beinsportsturkiye', 'seriea', 'laliga', 'mls', 'adsportstv', 'alkasstvsports', 'stctvsports', 'uefa', 'foxsports', 'daznfootball'] as const;
+export const HIGHLIGHT_CHANNELS = ['beinsports', 'premierleague', 'ittihadclub', 'theafchub', 'tod_bybein', 'thmanyahsports', 'beinsportsturkiye', 'seriea', 'laliga', 'mls', 'adsportstv', 'alkasstvsports', 'stctvsports', 'uefa', 'foxsports', 'daznfootball'] as const;
 export type HighlightMatch = { home: string; away: string; date: string; competition?: string };
 export type HighlightVideo = { id: string; url: string; title: string; channel: string; publishedAt: string; embeddable: boolean };
 type ChannelIndex = { channelId: string; videos: { id: string; title: string }[] };
@@ -129,7 +129,7 @@ export function matchesTeams(title: string, match: HighlightMatch): boolean {
     if (aliases.some(a => /^(?:atletico madrid|atletico de madrid|اتلتيكو مدريد|اتلتيكو)$/.test(a))) aliases.push('atletico', 'atletico madrid', 'اتلتيكو');
     if (aliases.some(a => /^(?:bayern|bayern munich|fc bayern munchen|بايرن)$/.test(a))) aliases.push('bayern', 'bayern munich', 'بايرن');
     return aliases.some(name => name.length >= 3 && ((` ${value} `).includes(` ${name} `) || (/[\u0600-\u06ff]/.test(name) && (` ${value} `).includes(` و${name} `))));
-  }) && /ملخص|اهداف|الأهداف|highlights?|goals|özet|resumen|sintesi/i.test(title);
+  }) && /ملخص|اهداف|الأهداف|highlights?|goals|özet|resumen|sintesi|riassunto|gol e azioni salienti/i.test(title);
 }
 export function videoMetadata(html: string, id: string, match: HighlightMatch, expectedChannelId?: string): HighlightVideo {
   const p = pageJson(html, 'ytInitialPlayerResponse'), d = p.videoDetails, m = p.microformat?.playerMicroformatRenderer;
@@ -407,12 +407,19 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     }
     // Broadcasters first; own club accounts are the next best source, not
     // generic reposts. Additional licensed official sports publishers last.
-    const stages=[[...preferredHandles,'daznfootball','foxsports']];
-    for(const stage of stages) for(let offset=0;offset<stage.length && !c.signal.aborted;offset+=stage.length) {
-      const batch=stage.slice(offset,offset+stage.length);
-      const results=await Promise.allSettled(batch.map(publisherFeed));
+    // Rank only videos that passed the existing publisher, fixture and date checks.
+    let selected: HighlightVideo|undefined;
+    const rank=(v:HighlightVideo)=>/[ء-ي]/.test(v.title)?0:/sintesi|riassunto|gol e |azioni salienti/i.test(v.title)?2:1;
+    const offer=(v:HighlightVideo,level:number)=>{
+      if(!selected || rank(v)<rank(selected))selected=v;
+      return rank(v)<=level;
+    };
+
+    const regional=preferredHandles.filter(h=>!['seriea','laliga','mls','uefa','theafchub','beinsportsturkiye'].includes(h));
+    if(!c.signal.aborted) {
+      const results=await Promise.allSettled(regional.map(publisherFeed));
       for(const item of results) {
-        if(item.status==='fulfilled' && item.value) {
+        if(item.status==='fulfilled' && item.value && offer(item.value,0)) {
           diagnostics.result='official_publisher_feed';
           return {status:'found',video:item.value};
         }
@@ -420,50 +427,7 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
     }
     const candidateId = youtubeVideoId(candidate);
     if (candidateId) diagnostics.result = 'candidate_supplied';
-    if (candidateId) { try { return { status: 'found', video: await check(candidateId) }; } catch { /* Try the official channel instead of declaring absence. */ } }
-    const queries = [
-      teamAliases(match.home)[0] + ' ' + teamAliases(match.away)[0] + ' highlights ' + match.date,
-      match.home + ' ' + match.away + ' highlights official club',
-      // Regional rights holders first: Saudi Pro League highlights are often
-      // published by Thmanyah rather than beIN/TOD.
-      'رياضة ثمانية ملخص ' + (footballNameInArabic(match.home)||match.home) + ' ' + (footballNameInArabic(match.away)||match.away) + ' ' + match.date.slice(0,4),
-      'ملخص مباراة ' + (footballNameInArabic(match.home)||match.home) + ' ' + (footballNameInArabic(match.away)||match.away) + ' ' + match.date.slice(0,4),
-      // Publisher-focused searches first: generic results are often old reposts,
-      // while the original beIN/TOD upload is buried in the search results.
-      'beIN SPORTS ملخص ' + (footballNameInArabic(match.home)||match.home) + ' ' + (footballNameInArabic(match.away)||match.away) + ' ' + match.date.slice(0,4),
-      'TOD by beIN ' + match.home + ' ' + match.away + ' highlights ' + match.date.slice(0,4),
-      'beIN SPORTS ' + match.home + ' ' + match.away + ' highlights ' + match.date,
-      'FOX Sports ' + match.home + ' ' + match.away + ' highlights ' + match.date.slice(0,4),
-      'DAZN Football ' + match.home + ' ' + match.away + ' highlights ' + match.date.slice(0,4),
-      'site:youtube.com/watch ' + match.home + ' ' + match.away + ' highlights ' + match.date,
-      'site:youtube.com/watch ' + (footballNameInArabic(match.home) || match.home) + ' ' + (footballNameInArabic(match.away) || match.away) + ' ملخص ' + match.date + ' ' + (match.competition || ''),
-      'site:youtube.com/watch ' + (footballNameInArabic(match.home) || match.home) + ' ' + (footballNameInArabic(match.away) || match.away) + ' highlights ' + match.date.slice(0, 4) + ' ' + (match.competition || ''),
-    ];
-    // DuckDuckGo is the primary discovery source. If YouTube blocks the watch
-    // page, retain an official result whose title and publisher are both
-    // corroborated by the external search result.
-    for (const query of [...new Set(queries)]) {
-      if (c.signal.aborted) break;
-      diagnostics.ddgRequests++;
-      try {
-        let page = '';
-        try { page = await html('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), c.signal, fetcher); }
-        catch { page = await html('https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(query), c.signal, fetcher); }
-        for (const item of duckDuckGoVideos(page)) {
-          diagnostics.ddgCandidates++;
-          if (!matchesTeams(item.title, match)) { diagnostics.ddgTitleRejected++; continue; }
-          diagnostics.ddgMatch++;
-          const fallback = trustedSearchVideo(item, match);
-          if (!fallback) diagnostics.ddgPublisherRejected++;
-          if (!fallback) continue;
-          try { const video = await check(item.id); diagnostics.result = 'ddg_verified'; return { status: 'found', video }; }
-          catch { /* Search snippets are discovery hints, not reliable proof
-                     of the uploading channel. Confirm via YouTube's own
-                     channel-linked search metadata below. */ }
-        }
-      } catch (err) { failed = true; diagnostics.ddgErrors++; const kind = err instanceof Error ? err.message : 'UNKNOWN';
-        if (!diagnostics.ddgErrorKinds.includes(kind)) diagnostics.ddgErrorKinds.push(kind.slice(0, 40)); }
-    }
+    if (candidateId) { try { const video=await check(candidateId);if(offer(video,0))return { status: 'found', video }; } catch { /* Try the official channel instead of declaring absence. */ } }
     // No broadcaster feed match: search BOTH clubs, including clubs unknown to the static list.
     // Discovery queries run concurrently; a result must have a verified club identity and date.
     const clubQueries=[...new Set([match.home,match.away].map(team=>team+' '+[match.home,match.away].join(' ')+' highlights official'))];
@@ -481,79 +445,126 @@ export async function findHighlightVideo(match: HighlightMatch, candidate = '', 
       }
       return null;
     };
-    const fallback=await Promise.allSettled([...fixtureHandles(match).map(publisherFeed),...clubQueries.map(clubSearch)]);
-    for(const item of fallback)if(item.status==='fulfilled'&&item.value){
-      diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
-    }
-    // Discover verified publishers in YouTube search, then scan official uploads.
-    for (const query of [...new Set(queries.map(q => q.replace('site:youtube.com/watch ', '')))]) {
-      if (c.signal.aborted) break;
-      diagnostics.youtubeSearchRequests++;
-      try {
-        const searchPage = await html('https://www.youtube.com/results?search_query=' + encodeURIComponent(query), c.signal, fetcher);
-        const data = pageJson(searchPage, 'ytInitialData');
-        const videos = new Map<string, string>();
-        const visit = (value: any): void => {
-          if (!value || typeof value !== 'object') return;
-          const entry = value.videoRenderer;
-          if (/^[\w-]{11}$/.test(entry?.videoId || '')) videos.set(entry.videoId, text(entry.title));
-          for (const child of Object.values(value)) {
-            if (Array.isArray(child)) child.forEach(visit);
-            else if (child && typeof child === 'object') visit(child);
-          }
-        };
-        visit(data.contents);
-        const searchEntries = new Map(youtubeSearchEntries(data).map(v => [v.id, v]));
-        diagnostics.youtubeVideoEntries += videos.size;
-        const matched = [...videos].filter(([, title]) => matchesTeams(title, match));
-        diagnostics.youtubeMatchedTitles += matched.length;
-        for (const [id] of matched.slice(0, 16)) {
-          try { const video = await check(id); diagnostics.result = 'youtube_verified'; return { status: 'found', video }; }
-          catch (err) {
-            diagnostics.youtubeWatchRejected++;
-            const reason = err instanceof Error ? err.message : 'UNKNOWN';
-            const safeReason = /^(VIDEO_IDENTITY|VIDEO_ID_MISSING|VIDEO_ID_MISMATCH|VIDEO_PUBLISHER_UNVERIFIED|VIDEO_CHANNEL_MISMATCH|VIDEO_TITLE_MISMATCH|VIDEO_DATE|VIDEO_UNAVAILABLE|MISSING_METADATA|INVALID_METADATA|UPSTREAM_\d{3})$/.test(reason) ? reason : 'OTHER';
-            diagnostics.youtubeRejectReasons[safeReason] = (diagnostics.youtubeRejectReasons[safeReason] || 0) + 1;
-            if (reason.startsWith('UPSTREAM_')) diagnostics.youtubeWatchStatusErrors++;
-            // YouTube search exposes the publisher's channel ID, upload age and
-            // video ID. Only known official accounts can pass when watch metadata
-            // is incomplete; a matching title alone is not sufficient.
-            if (!['VIDEO_ID_MISSING', 'MISSING_METADATA', 'INVALID_METADATA'].includes(reason) && !reason.startsWith('UPSTREAM_')) continue;
-            const entry = searchEntries.get(id);
-            if (!entry || !/^UC[\w-]{22}$/.test(entry.channelId)
-              || !entry.channelName.trim() || !matchesTeams(entry.title, match)) {
-              diagnostics.searchMissingIdentity++; continue;
-            }
-            diagnostics.searchPublisherCandidates++;
-            // Date labels are sometimes omitted from YouTube's search cards.
-            // A year printed in the video title, plus a known official channel,
-            // is a conservative fallback when the matching fixture is unambiguous.
-            const exactOfficial = await verifySearchChannel(entry);
-            const dateVerified = searchDateMatches(entry.published, match.date);
-            if (!dateVerified) {
-              diagnostics.searchDateRejected++;
-              if (diagnostics.searchPublicationExamples.length < 5) diagnostics.searchPublicationExamples.push(entry.published.slice(0, 70));
-              if (searchPublicationReason(entry.published, match.date) === 'missing') diagnostics.searchDateMissing++;
-              else diagnostics.searchDateOutsideWindow++;
-              continue;
-            }
-            diagnostics.searchPublisherValidated++;
-            const searchVideo: HighlightVideo = {
-              id: entry.id, url: 'https://www.youtube.com/watch?v=' + entry.id,
-              title: entry.title, channel: entry.channelName,
-              publishedAt: '', embeddable: false,
-            };
-            // Allow a verified channel ID to corroborate a matching video title
-            // even if YouTube omits the @handle from the search card.
-            if (exactOfficial) {
-              diagnostics.result = 'youtube_verified_publisher_search';
-              return { status: 'found', video: searchVideo };
-            }
-            diagnostics.searchPublisherRejected++;
-          }
+    const leagueHandles=/premier league|الدوري الإنجليزي الممتاز/i.test(match.competition||'') ? ['premierleague'] : [];
+    const arabic=[match.home,match.away].map(t=>footballNameInArabic(t)||t).join(' ');
+    const english=[match.home,match.away].map(t=>/[ء-ي]/.test(t)?clubMentions(t)[0]?.en||t:t).join(' ');
+    const discovery=[
+      ['ملخص مباراة '+arabic+' '+match.date,'beIN SPORTS ملخص '+arabic+' '+match.date.slice(0,4)],
+      [english+' highlights '+match.date,english+' highlights official club '+(leagueHandles.length?'Premier League':'')],
+      [english+' sintesi '+match.date, english+' gol e highlights '+match.date],
+    ];
+    for(const [level,queries] of discovery.entries()){
+      if(c.signal.aborted)break;
+      if(level===1) {
+        if(selected && rank(selected)===1)return {status:'found',video:selected};
+        const feeds=[...fixtureHandles(match),...leagueHandles,...preferredHandles.filter(h=>!regional.includes(h) && h!=='seriea')].map(publisherFeed);
+        const fallback=await Promise.allSettled([...feeds,...clubQueries.map(clubSearch)]);
+        for(const item of fallback)if(item.status==='fulfilled'&&item.value&&offer(item.value,level)){
+          diagnostics.result='official_fixture_club';return {status:'found',video:item.value};
         }
-      } catch { failed = true; diagnostics.youtubeSearchErrors++; }
+      }
+      if(level===2) {
+        const italian=await publisherFeed('seriea').catch(()=>null);
+        if(italian)return {status:'found',video:italian};
+      }
+      // DuckDuckGo is the primary discovery source. If YouTube blocks the watch
+      // page, retain an official result whose title and publisher are both
+      // corroborated by the external search result.
+      for (const query of [...new Set(queries)]) {
+        if (c.signal.aborted) break;
+        diagnostics.ddgRequests++;
+        try {
+          let page = '';
+          try { page = await html('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), c.signal, fetcher); }
+          catch { page = await html('https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(query), c.signal, fetcher); }
+          for (const item of duckDuckGoVideos(page)) {
+            diagnostics.ddgCandidates++;
+            if (!matchesTeams(item.title, match)) { diagnostics.ddgTitleRejected++; continue; }
+            diagnostics.ddgMatch++;
+            const fallback = trustedSearchVideo(item, match);
+            if (!fallback) diagnostics.ddgPublisherRejected++;
+            if (!fallback) continue;
+            try { const video = await check(item.id); diagnostics.result = 'ddg_verified'; if(offer(video,level))return { status: 'found', video }; }
+            catch { /* Search snippets are discovery hints, not reliable proof
+                       of the uploading channel. Confirm via YouTube's own
+                       channel-linked search metadata below. */ }
+          }
+        } catch (err) { failed = true; diagnostics.ddgErrors++; const kind = err instanceof Error ? err.message : 'UNKNOWN';
+          if (!diagnostics.ddgErrorKinds.includes(kind)) diagnostics.ddgErrorKinds.push(kind.slice(0, 40)); }
+      }
+      // Discover verified publishers in YouTube search, then scan official uploads.
+      for (const query of [...new Set(queries.map(q => q.replace('site:youtube.com/watch ', '')))]) {
+        if (c.signal.aborted) break;
+        diagnostics.youtubeSearchRequests++;
+        try {
+          const searchPage = await html('https://www.youtube.com/results?search_query=' + encodeURIComponent(query), c.signal, fetcher);
+          const data = pageJson(searchPage, 'ytInitialData');
+          const videos = new Map<string, string>();
+          const visit = (value: any): void => {
+            if (!value || typeof value !== 'object') return;
+            const entry = value.videoRenderer;
+            if (/^[\w-]{11}$/.test(entry?.videoId || '')) videos.set(entry.videoId, text(entry.title));
+            for (const child of Object.values(value)) {
+              if (Array.isArray(child)) child.forEach(visit);
+              else if (child && typeof child === 'object') visit(child);
+            }
+          };
+          visit(data.contents);
+          const searchEntries = new Map(youtubeSearchEntries(data).map(v => [v.id, v]));
+          diagnostics.youtubeVideoEntries += videos.size;
+          const matched = [...videos].filter(([, title]) => matchesTeams(title, match));
+          diagnostics.youtubeMatchedTitles += matched.length;
+          for (const [id] of matched.slice(0, 16)) {
+            try { const video = await check(id); diagnostics.result = 'youtube_verified'; if(offer(video,level))return { status: 'found', video }; }
+            catch (err) {
+              diagnostics.youtubeWatchRejected++;
+              const reason = err instanceof Error ? err.message : 'UNKNOWN';
+              const safeReason = /^(VIDEO_IDENTITY|VIDEO_ID_MISSING|VIDEO_ID_MISMATCH|VIDEO_PUBLISHER_UNVERIFIED|VIDEO_CHANNEL_MISMATCH|VIDEO_TITLE_MISMATCH|VIDEO_DATE|VIDEO_UNAVAILABLE|MISSING_METADATA|INVALID_METADATA|UPSTREAM_\d{3})$/.test(reason) ? reason : 'OTHER';
+              diagnostics.youtubeRejectReasons[safeReason] = (diagnostics.youtubeRejectReasons[safeReason] || 0) + 1;
+              if (reason.startsWith('UPSTREAM_')) diagnostics.youtubeWatchStatusErrors++;
+              // YouTube search exposes the publisher's channel ID, upload age and
+              // video ID. Only known official accounts can pass when watch metadata
+              // is incomplete; a matching title alone is not sufficient.
+              if (!['VIDEO_ID_MISSING', 'MISSING_METADATA', 'INVALID_METADATA'].includes(reason) && !reason.startsWith('UPSTREAM_')) continue;
+              const entry = searchEntries.get(id);
+              if (!entry || !/^UC[\w-]{22}$/.test(entry.channelId)
+                || !entry.channelName.trim() || !matchesTeams(entry.title, match)) {
+                diagnostics.searchMissingIdentity++; continue;
+              }
+              diagnostics.searchPublisherCandidates++;
+              // Date labels are sometimes omitted from YouTube's search cards.
+              // A year printed in the video title, plus a known official channel,
+              // is a conservative fallback when the matching fixture is unambiguous.
+              const exactOfficial = await verifySearchChannel(entry);
+              const dateVerified = searchDateMatches(entry.published, match.date);
+              if (!dateVerified) {
+                diagnostics.searchDateRejected++;
+                if (diagnostics.searchPublicationExamples.length < 5) diagnostics.searchPublicationExamples.push(entry.published.slice(0, 70));
+                if (searchPublicationReason(entry.published, match.date) === 'missing') diagnostics.searchDateMissing++;
+                else diagnostics.searchDateOutsideWindow++;
+                continue;
+              }
+              diagnostics.searchPublisherValidated++;
+              const searchVideo: HighlightVideo = {
+                id: entry.id, url: 'https://www.youtube.com/watch?v=' + entry.id,
+                title: entry.title, channel: entry.channelName,
+                publishedAt: '', embeddable: false,
+              };
+              // Allow a verified channel ID to corroborate a matching video title
+              // even if YouTube omits the @handle from the search card.
+              if (exactOfficial) {
+                diagnostics.result = 'youtube_verified_publisher_search';
+                if(offer(searchVideo,level))return { status: 'found', video: searchVideo };
+                continue;
+              }
+              diagnostics.searchPublisherRejected++;
+            }
+          }
+        } catch { failed = true; diagnostics.youtubeSearchErrors++; }
+      }
+      if(selected && rank(selected)<=level)return {status:'found',video:selected};
     }
+    if(selected)return {status:'found',video:selected};
     const channels = [...HIGHLIGHT_CHANNELS];
     // Search publishers the user chose first, not an alphabetic or generic sequence.
     channels.sort((a,b) => Number(['beinsports','tod_bybein'].includes(b))-Number(['beinsports','tod_bybein'].includes(a)));

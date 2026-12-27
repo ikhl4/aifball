@@ -1,4 +1,4 @@
-import { footballNameInArabic } from './football-names-ar';
+import { teamSearchNames } from './football-names-ar';
 
 export type MatchFilter = 'all' | 'live' | 'scheduled' | 'finished';
 export const MATCH_FILTERS: { id: MatchFilter; label: string }[] = [
@@ -26,7 +26,7 @@ export function matchesTeamSearch(event: any, query: string): boolean {
   if (!normalized) return true;
   return competitors.some((c: any) => {
     const names = [c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation].filter((n): n is string => typeof n === 'string');
-    return names.flatMap(name => [name, footballNameInArabic(name) || '']).some(name => normalizeMatchSearch(name).includes(normalized));
+    return names.flatMap(teamSearchNames).some(name => normalizeMatchSearch(name).includes(normalized));
   });
 }
 

@@ -4,7 +4,7 @@ import { currentFootballSeason } from '../../../lib/player-profile-data';
 import { playerPresentationRules } from '../../../lib/player-prompt';
 import { parseSSEFrame } from '../../../lib/chat-stream';
 import { playerPromptIntent, ambiguousPlayerQuestion } from '../../../lib/chat-intent';
-import { preferredAnswerLanguage } from '../../../lib/app-language';
+import { answerLocale, researchQuestion, searchInstructions, bilingualStream } from '../../../lib/club-search';
 // Vercel preview rebuild trigger for PR #50 - 2026-11-05 rerun; no production merge.
 // Preview redeploy trigger: structured highlights fallback, unrestricted discovery experiment; production unchanged.
 import { verifiedSummaryStream, verifySummaryAnswer } from '../../../lib/verified-summary';
@@ -262,10 +262,10 @@ export async function POST(req: Request) {
       (typeof body.query === 'string' && body.query.length > 12000) || (body.files !== undefined && (!Array.isArray(body.files) || body.files.length > 10))) {
       return NextResponse.json({ error: 'السؤال أو المرفقات غير صالحة.' }, { status: 400 });
     }
-    const english = body?.language === 'en';
     const hasImage = Array.isArray(body?.files) && body.files.some((file: { type?: string } | null) => file?.type === 'image');
     const query = (typeof body?.query === 'string' ? body.query.trim() : '') || (hasImage ? 'اقرأ الصورة المرفقة ووضح ما يظهر فيها.' : '');
     if (!query) return NextResponse.json({ error: 'السؤال فارغ' }, { status: 400 });
+    const english = answerLocale(query,body.language)!=='ar';
     const factIntent = !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     const immediateAnswer = directAnswer || ambiguousPlayerQuestion(query, { hasImage, english });
@@ -455,26 +455,17 @@ export async function POST(req: Request) {
     const accuracyRules = evidenceRules(Boolean(factIntent));
     const clubNewsIntentRules = clubNews ? `\nأولوية النية: سؤال «آخر أخبار» يعني أخباراً ومستجدات فعلية، وليس جدول مباريات. لا تجعل مواعيد المباريات عنوان الإجابة أو محتواها الرئيسي. إذا لم تتوفر أخبار موثقة، صرّح بذلك باختصار، ولا تعوضها بأخبار قديمة أو مواعيد فقط. لا تظهر اسم مكوّن تقني مثل aifball-club-news، ولا تُدرج صورة تعريفية غير مرتبطة مباشرة بالخبر.\n` : '';
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
-    const guidedQuery = baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '') + preferredAnswerLanguage(body?.language);
+    const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
+      !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
+    const guidedQuery = baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
+    const lookup = (stage:'arabic'|'english'|'agent', signal:AbortSignal, thread?:string) => fetch(url, {
+      method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+searchInstructions(query,body.language,stage),
+        response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
+    });
 
     const difyStarted = performance.now();
-    const apiRes = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-      },
-      signal: req.signal,
-      body: JSON.stringify({
-        inputs: {},
-        query: guidedQuery,
-        response_mode: 'streaming',
-        conversation_id: conversation_id || undefined,
-        user: 'aifball-web-user', 
-        files: files, // 🌟 إضافة: تمرير الملفات إلى Dify
-      }),
-    });
+    const apiRes = await lookup(bilingual?'arabic':'agent',req.signal);
 
     if (!apiRes.ok) {
       await apiRes.body?.cancel();
@@ -551,6 +542,10 @@ export async function POST(req: Request) {
     }
 
     // إرجاع الـ Stream مباشرة للواجهة الأمامية
+    if(observedBody && bilingual) {
+      const failure=english?'Could not verify the requested information.':'تعذّر التحقق من المعلومات المطلوبة الآن.';
+      observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup('english',signal,thread),failure);
+    }
     return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedSummaryStream(observedBody, req.signal, (answer, signal) => presentHistoryAnswer(answer, historical, signal)) : observedBody && matchSummary && !hasImage && !wantsDesign
       ? verifiedSummaryStream(observedBody, req.signal, async (answer, signal) => {
           if (/<aifball-summary\b/i.test(answer)) return verifySummaryAnswer(answer, signal);

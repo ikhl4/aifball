@@ -1,4 +1,4 @@
-import { footballNameInArabic } from './football-names-ar';
+import { footballNameInArabic, teamSearchNames } from './football-names-ar';
 import { normalizeMatchSearch } from './live-match-filters';
 
 export const POSTER_LEAGUES = [
@@ -37,7 +37,7 @@ export function requestedPosterState(query: string): 'upcoming' | 'finished' | '
 function teamNames(team: PosterTeam): string[] {
   const translated = footballNameInArabic(team.name) || '';
   const canonical = normal(translated);
-  return [team.name, translated, ...(aliases[translated] || []), ...(aliases[canonical] || [])].filter(Boolean).map(normal);
+  return [...teamSearchNames(team.name), translated, ...(aliases[translated] || []), ...(aliases[canonical] || [])].filter(Boolean).map(normal);
 }
 function mentionsTeam(query: string, team: PosterTeam): boolean {
   const q = ' ' + normal(query) + ' ';

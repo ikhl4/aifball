@@ -13,14 +13,7 @@ const excludedFixture = /(?:^|[^a-z])israel(?:$|[^a-z])|إسرائيل|اسرا�
 const national = /Saudi Arabia|France|Spain|England|Portugal|Germany|Brazil|Argentina|Italy|Belgium|Netherlands|Croatia|Morocco|Türkiye|Turkey|Uruguay|Japan|South Korea|السعودية|فرنسا|اسبانيا|إنجلترا|البرتغال|ألمانيا|البرازيل|الأرجنتين|إيطاليا|بلجيكا|هولندا|كرواتيا|المغرب/i;
 const bigTeams = /Real Madrid|Barcelona|Man City|Manchester|Arsenal|Liverpool|Chelsea|Bayern|PSG|Paris Saint|Juventus|Inter Milan|AC Milan|Al Hilal|Al Nassr|Al Ittihad|Al Ahli|الهلال|النصر|الاتحاد|الأهلي/i;
 const importantLeagues:Record<string,number> = {'uefa.nations':145,'fifa.friendly':115,'fifa.world':155,'fifa.worldq.uefa':135,'fifa.worldq.afc':132,'uefa.champions':125,'afc.champions':110,'ksa.1':108,'eng.1':105,'esp.1':100,'ita.1':95,'ger.1':95,'fra.1':90,'uefa.europa':90,'uefa.europa.conf':85};
-// Presentation aliases only; keep provider names and fixture selection unchanged.
-const displayAliases: Record<string,string> = {'ac milan':'ميلان','newcastle united':'نيوكاسل يونايتد'};
-function displayArabicTeam(name:string):string {
-  const age=name.match(/\s+(?:U|Under[- ]?)(\d{2})$/i);
-  const base=age?name.slice(0,age.index).trim():name;
-  const label=displayAliases[base.toLowerCase()]||footballDisplayName(base,'ar');
-  return age?label+' تحت '+age[1]:label;
-}
+const displayArabicTeam=(name:string)=>footballDisplayName(name,'ar');
 const dateKey=(d:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 function toMatches(data: FootballBoard, day: 'today'|'yesterday'): Match[] {
   const expected=dateKey(new Date(Date.now()+(day==='today'?0:-86400000)));

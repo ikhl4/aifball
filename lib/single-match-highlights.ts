@@ -1,5 +1,5 @@
 import { findHighlightVideo } from './highlight-video';
-import { footballNameInArabic } from './football-names-ar';
+import { footballNameInArabic, teamSearchNames } from './football-names-ar';
 import { isDailyHighlightsRequest } from './daily-match-highlights';
 const leagues = [['eng.1','الدوري الإنجليزي الممتاز'],['esp.1','الدوري الإسباني'],['ita.1','الدوري الإيطالي'],['ger.1','الدوري الألماني'],['fra.1','الدوري الفرنسي'],['ksa.1','دوري روشن السعودي'],['uefa.champions','دوري أبطال أوروبا'],['afc.champions','دوري أبطال آسيا للنخبة'],['usa.1','الدوري الأمريكي']];
 const norm = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\u064b-\u065f\u0670ـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -7,7 +7,7 @@ const esc = (s: string) => s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replac
 export function teamMentioned(query: string, name: string): boolean {
  const q = ' '+norm(query)+' ';
  const key=norm(name);
- const aliases=new Set<string>([name,name.replace(/[-_]/g,' '),footballNameInArabic(name)||name]);
+ const aliases=new Set<string>(teamSearchNames(name));
  // English queries often omit "Al" or add a country (Ittihad KSA, Al Ain UAE).
  if(key.startsWith('al '))aliases.add(key.slice(3));
  // ESPN's transliterations differ from the names fans enter in Arabic/English.

@@ -100,7 +100,7 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
  * Direct chat and moderation replies can end without ever starting a workflow.
  */
 export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal: AbortSignal | undefined,
-  verify: (answer: string, signal: AbortSignal) => Promise<string>, failure: string) {
+  verify: (answer: string, signal: AbortSignal, conversationId?: string) => Promise<string>, failure: string) {
   const lifetime = new AbortController();
   const abort = () => lifetime.abort();
   return new ReadableStream<Uint8Array>({
@@ -130,7 +130,8 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
         }, undefined, { signal: lifetime.signal });
 
         if (!end || (started && !finish)) throw Error('INCOMPLETE_STREAM');
-        const verified = await verify(answer, lifetime.signal);
+        const conversation=meta.conversation_id||end.conversation_id;
+        const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined);
         if (lifetime.signal.aborted) throw Error('ABORTED');
         send({ ...meta, event: 'message', answer: verified });
         send(end);
