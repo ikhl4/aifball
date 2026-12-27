@@ -519,3 +519,14 @@ export function resolveStandingsRequest(query: string): { league: string; season
   const year = input.match(/\b((?:19|20)\d{2})(?:\s+(\d{2}|(?:19|20)\d{2}))?\b/);
   return { league: matches[0].league, season: year ? year[1] + (year[2] ? '-' + year[2] : '') : '' };
 }
+
+// Navigation only. These pages are not parsed or cited as proof of a player's total.
+export function officialPlayerStats(code: string, kind: string, language = 'ar'): string | undefined {
+  if (kind !== 'goals' && kind !== 'assists') return;
+  if (code === 'ksa.1') return language === 'ar'
+    ? 'https://www.spl.com.sa/ar/stats/players'
+    : 'https://www.spl.com.sa/en/stats/players';
+  if (code === 'eng.1') return kind === 'goals'
+    ? 'https://www.premierleague.com/en/stats/top/players?statMetric=goals'
+    : 'https://www.premierleague.com/en/stats/top/players?statMetric=goalAssists';
+}
