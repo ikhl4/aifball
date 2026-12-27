@@ -12,9 +12,9 @@ export function answerLocale(query:string, ui:unknown) {
   const withoutSource=normalized.replace(/(?:ابحث|دور|فتش|المصادر|مصادر|البحث|search|sources?)\s+(?:ب(?:اللغه |اللغة |ال)?|in )?(?:انجليزي|انقليزي|انكليزي|عربي|ايطالي|فرنسي|اسباني|الماني|english|arabic|italian|spanish|french|german)[هة]?/gi,'');
   const explicit=reply?.[1] || withoutSource.match(/(?:ب(?:اللغه |اللغة |ال)?|\bin\s+)(انجليزي|انقليزي|انكليزي|عربي|ايطالي|فرنسي|اسباني|الماني|english|arabic|italian|spanish|german|french)/i)?.[1];
   if(explicit)return /انجليزي|انقليزي|انكليزي|english/.test(explicit)?'en':/عربي|arabic/.test(explicit)?'ar':'other';
-  if(/^(?:who|what|when|how|where|give|show|tell|compare|can you|please|list)\b/i.test(normalized))return 'en';
+  if(/^(?:who|what|when|how|where|give|show|tell|compare|can you|please|list|explain|define|why|which)\b/i.test(normalized))return 'en';
   if(/[ء-ي]/.test(normalized))return 'ar';
-  if(/\b(?:who|what|when|how|where|give|show|stats|statistics|standings|fixtures?|news|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
+  if(/\b(?:who|what|when|how|where|give|show|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
   return ui==='en'?'en':'ar';
 }
 
@@ -27,9 +27,9 @@ export function researchQuestion(query:string) {
   return !/^(?:ترجم|لخص النص|اعد صياغ|صمم|ارسم|اكتب (?:لي )?(?:قصيده|تغريد|منشور)|اختبرني|لعبه|لغز|translate\b|rewrite\b|draw\b|design\b|quiz\b)/i.test(q);
 }
 
-export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'='agent') {
+export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'='agent', sport?:string) {
   const locale=answerLocale(query,ui);
-  const teams=clubMentions(query).slice(0,6);
+  const teams=sport?[]:clubMentions(query).slice(0,6);
   const names=teams.map(c=>c.ar+' = '+c.en).join('؛ ');
   const language=locale==='other'?'\nالتزم بلغة الرد التي طلبها المستخدم صراحةً.':preferredAnswerLanguage(locale);
   const identity=names?'\nتهجئات بحث لنفس الأندية (ليست إثباتًا للهوية): '+names+'. اعرض الاسم العربي المعتمد في الرد العربي. لا تحول اسم النادي إلى بطاقة لاعب. تحقق من البلد والفئة والبطولة.':'';
@@ -39,7 +39,7 @@ export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arab
     /اصابات|injuries/i.test(scope)?'injuries':
     /اخبار|news/i.test(scope)?'football news':'football';
   const years=query.match(/[0-9٠-٩]{4}(?:[-/][0-9٠-٩]{2,4})?/g)?.slice(0,3).join(' ')||'';
-  const englishHint=stage==='english' && teams.length?' Search: '+[...teams.map(c=>c.en),topic,years].join(' ').trim()+'. ':'';
+  const englishHint=stage==='english' && sport?' Search in English: '+sport+' '+years+'. Preserve the sport, competition, category and individual in the translated search. ':stage==='english' && teams.length?' Search: '+[...teams.map(c=>c.en),topic,years].join(' ').trim()+'. ':'';
   const order=stage==='arabic'
     ? 'إذا احتاج السؤال معلومات خارجية، ابحث فعليًا بالأسماء العربية المصححة أولاً في المصادر العربية. لا يشترط وجود اسم نادٍ، واستعمل سياق المحادثة للأسئلة التابعة. إذا لم تجد أدلة كافية للإجابة أو وجدت معلومات ناقصة فقط، لا تعرض للمستخدم رسالة عدم العثور. أخرج الرمز '+miss+' وحده لإكمال البحث تلقائيًا.'
     : stage==='english'
@@ -60,11 +60,19 @@ function noEvidence(answer:string) {
   return /^(?:لم (?:اجد|اعثر|اتمكن|يتسن|تتوفر)|لا (?:تتوفر|توجد|يتوفر|يوجد|املك) (?:لدي |حاليا |اي |لي )*(?:معلوم|مصدر|دليل|بيان|نتيج|ارقام|احصا|ادله|تفاصيل|اجاب|تقارير)|لا (?:اجد|استطيع|يمكنني)|تعذر|ما (?:لقيت|حصلت|قدرت|فيه)|I (?:could not|couldn't|can't|cannot|couldn’t|was unable to) (?:find|verify|locate)|no (?:reliable |verified )?(?:data|results|information))/i.test(lead);
 }
 
+// A pending refusal, partial control token or structured card must not flicker
+// in the visible reply while the agent is deciding whether to search again.
+function canStreamProse(answer:string) {
+  const lead=answer.trimStart();
+  if(lead.length<16 || /<aifball-|\x60\x60\x60|AIFBALL_AR_/i.test(answer))return false;
+  return !noEvidence(answer) && !/^(?:[\s#*_>-]*)(?:عذر|للأسف|للاسف|أعتذر|اعتذر|لم |لا |تعذ|ما |sorry|unfortunately|I |no )/i.test(lead);
+}
+
 // A completed Arabic lookup with no evidence can trigger ONE new English search.
 // Never replay a failed dispatch, a partial stream, a paid background job, or an upload.
 export function bilingualStream(first:ReadableStream<Uint8Array>, signal:AbortSignal,
-  englishSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string) {
-  return verifiedChatStream(first,signal,async (answer,active,conversation)=>{
+  englishSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string, progressive=false) {
+  return verifiedChatStream(first,signal,async (answer,active,conversation,progress)=>{
     if(active.aborted)return answer;
     if(!noEvidence(answer)) {
       if(answer.includes(miss))throw Error('INVALID_SEARCH_MARKER');
@@ -82,9 +90,13 @@ export function bilingualStream(first:ReadableStream<Uint8Array>, signal:AbortSi
         finished=(event.data as {status?:string})?.status==='succeeded';
         return false;
       }
-      text=result.apply(event)??text;
+      const next=result.apply(event);
+      if(next!==null) {
+        text=next;
+        if(progress)progress(canStreamProse(text)?text:'');
+      }
     },undefined,{signal:active});
     if(!ended || (started&&!finished) || !text.trim() || text.includes(miss))throw Error('SEARCH_INCOMPLETE');
     return text;
-  },failure);
+  },failure,progressive?canStreamProse:undefined);
 }

@@ -1,3 +1,4 @@
+import { quickExplanation, sportContext, replyStyle, sportsPrompt, directRanking } from '../../../lib/sports-replies';
 import { evidenceRules } from '../../../lib/football-evidence';
 import { footballAnswer, footballIntent } from '../../../lib/football-answers';
 import { currentFootballSeason } from '../../../lib/player-profile-data';
@@ -265,10 +266,14 @@ export async function POST(req: Request) {
     const hasImage = Array.isArray(body?.files) && body.files.some((file: { type?: string } | null) => file?.type === 'image');
     const query = (typeof body?.query === 'string' ? body.query.trim() : '') || (hasImage ? 'اقرأ الصورة المرفقة ووضح ما يظهر فيها.' : '');
     if (!query) return NextResponse.json({ error: 'السؤال فارغ' }, { status: 400 });
-    const english = answerLocale(query,body.language)!=='ar';
-    const factIntent = !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
+    const locale=answerLocale(query,body.language);
+    const english = locale!=='ar';
+    const sport=sportContext(query);
+    const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
+    const quick = plainRequest ? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    const factIntent = !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
-    const immediateAnswer = directAnswer || ambiguousPlayerQuestion(query, { hasImage, english });
+    const immediateAnswer = quick || directAnswer || (!sport && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
       const events = [{ event: 'message', answer: immediateAnswer, conversation_id }, { event: 'message_end', conversation_id }];
@@ -278,7 +283,7 @@ export async function POST(req: Request) {
     }
     // Fast path: same ESPN scoreboard data family used by the live match center.
     // Never claim a latest result when one of the relevant competitions failed.
-    const directTeam = !english && !hasImage ? requestedTeam(query) : null;
+    const directTeam = !sport && !english && !hasImage ? requestedTeam(query) : null;
     if (directTeam) {
       const found = await latestVerifiedMatch(directTeam, req.signal);
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
@@ -298,8 +303,8 @@ export async function POST(req: Request) {
       });
     }
     // Direct, bounded ESPN lookup for explicit latest-match questions. Fallback to Dify on failure.
-    const latestClub = !english && !hasImage && !scopedLatestQuery(query) ? latestClubMatchIntent(query) : null;
-    const anyLatestMatch = !hasImage && anyTeamLatestMatchIntent(query);
+    const latestClub = !sport && !english && !hasImage && !scopedLatestQuery(query) ? latestClubMatchIntent(query) : null;
+    const anyLatestMatch = !sport && !hasImage && anyTeamLatestMatchIntent(query);
     // Experimental ESPN path is isolated by default; ordinary questions continue to Dify.
     if (latestClub && (process.env.VERCEL_ENV !== 'production' || process.env.ENABLE_EXPERIMENTAL_ESPN_LATEST_MATCH === 'true')) {
       const answer = await espnLatestMatchAnswer(latestClub);
@@ -327,7 +332,7 @@ export async function POST(req: Request) {
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' },
       });
     }
-    const detailedMatch=isDetailedMatchQuery(query);
+    const detailedMatch=!sport && isDetailedMatchQuery(query);
     if (detailedMatch && !english && !hasImage) {
       const context = summaryFixture(body.summary_fixture);
       const prior = context && statsQuestion(context) === query ? context : undefined;
@@ -354,11 +359,11 @@ export async function POST(req: Request) {
         return reply(answer);
       }
     }
-    const analysis = body?.analysis_mode === true || isAnalysisRequest(query);
+    const analysis = !sport && (body?.analysis_mode === true || isAnalysisRequest(query));
     const conversation_id = body?.conversation_id || '';
     const documentaryContext = typeof body?.documentary_context === 'string' ? body.documentary_context.slice(0, 6000) : '';
-    const historical = historyMode(query, documentaryContext);
-    const matchSummary = !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
+    const historical = sport ? 'none' : historyMode(query, documentaryContext);
+    const matchSummary = !sport && !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
 
     if (matchSummary) console.info('[AIFBALL_SUMMARY_ROUTE]', JSON.stringify({ mode: 'match-summary', hasImage, historical, isDetailedMatch: detailedMatch }));
     const singleReport = matchSummary && !hasImage ? await buildSingleMatchHighlights(query, req.signal).catch(() => null) : null;
@@ -415,7 +420,7 @@ export async function POST(req: Request) {
 
     // Queries, conversation IDs and provider errors must stay out of public diagnostics.
 
-    const { playerCareer, nameOnlyPlayer } = playerPromptIntent(query, { conversationId: conversation_id, hasImage });
+    const { playerCareer, nameOnlyPlayer } = sport ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
     const baseQuery = /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
@@ -457,10 +462,14 @@ export async function POST(req: Request) {
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
     const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
       !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
-    const guidedQuery = baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
+    const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
+      ? query + sportsPrompt(query,Boolean(conversation_id)) + accuracyRules + OUTPUT_LANGUAGE_RULES
+      : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
+    const style=!sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
+      ? replyStyle(query,Boolean(conversation_id)) : '';
     const lookup = (stage:'arabic'|'english'|'agent', signal:AbortSignal, thread?:string) => fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+searchInstructions(query,body.language,stage),
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+searchInstructions(query,body.language,stage,sport?.[1])+style,
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
     });
 
@@ -544,7 +553,8 @@ export async function POST(req: Request) {
     // إرجاع الـ Stream مباشرة للواجهة الأمامية
     if(observedBody && bilingual) {
       const failure=english?'Could not verify the requested information.':'تعذّر التحقق من المعلومات المطلوبة الآن.';
-      observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup('english',signal,thread),failure);
+      observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup('english',signal,thread),failure,
+        !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture);
     }
     return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedSummaryStream(observedBody, req.signal, (answer, signal) => presentHistoryAnswer(answer, historical, signal)) : observedBody && matchSummary && !hasImage && !wantsDesign
       ? verifiedSummaryStream(observedBody, req.signal, async (answer, signal) => {

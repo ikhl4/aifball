@@ -21,10 +21,14 @@ export function ambiguousPlayerQuestion(query: string, options: { hasImage?: boo
     ? 'Do you mean Javi Guerra, the Valencia midfielder, or the retired Spanish striker?'
     : 'هل تقصد خافي غيرا لاعب وسط فالنسيا، أم خافي غيرا المهاجم الإسباني المعتزل؟';
 }
+// A football player card is not a default for short sports questions or terms.
+export function isSportsTopic(q:string) {
+  return /(?:تنس الطاولة|كرة السلة|كرة الطائرة|كرة اليد|كرة المضرب|التنس|فورمولا|البيسبول|الكريكيت|الملاكمة|الاولمبياد|الأولمبياد|السلة|التسلل|الفار|الأهداف المتوقعة|الاهداف المتوقعة|فارق الأهداف|فارق الاهداف|تريبل دبل|تربل دبل|تكتيك|قانون اللعبة|التمريرات المفتاحية|\b(?:basketball|tennis|formula 1|f1|nba|wnba|mlb|nfl|nhl|atp|wta|offside|xg|xga|xA|var|triple.double)\b)/i.test(q);
+}
 export function playerPromptIntent(query: string, options: { conversationId?: string; hasImage?: boolean } = {}) {
   const q = query.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
   const none = { playerCareer: false, nameOnlyPlayer: false };
-  if (options.hasImage) return none;
+  if (options.hasImage || isSportsTopic(q)) return none;
   // These flows already have their own presentation and verification rules.
   if (/(?:مباراة|مباريات|المباراة|المباريات|ترتيب|الترتيب|جدول|الجدول|الدوري|دوري|تدريب|تدريبات|تمرين|تمارين|فانتازي|فنتازي|ملخص|ملخصات|هايلايت|أخبار|اخبار|تغريد|منشور|انتقالات|ميركاتو|قارن|مقارنة|تشكيل|تكتيك|تحليل|الضغط|دفاع|هجوم|استحواذ|لياقة|إحماء|احماء|\b(?:match|matches|standings|table|league|training|drill|drills|fantasy|highlights?|news|tweet|post|transfers?|compare|comparison|formation|tactics?)\b)/i.test(q)) return none;
   const seasonProfile = /(?:ملف|بروفايل)\s+.{1,100}(?:إحصا|احصا|موسم|بطولة)/u.test(q);

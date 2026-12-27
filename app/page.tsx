@@ -5,6 +5,8 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { leagueFollowup } from '../lib/league-followup';
+import { definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
+import { researchQuestion } from '../lib/club-search';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
 import { playerLookupSeed } from '../lib/chat-intent';
@@ -1400,7 +1402,7 @@ export default function FootPlayChat() {
       return;
     }
     const scopedQuestion = fixture ? statsQuestion(fixture)
-      : language === 'ar' && previousText ? leagueFollowup(query, previousText) : query;
+      : rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText) ?? (language === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
 
     const normalized = query
       .toLowerCase()
@@ -1460,7 +1462,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const lookupSeed = playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const lookupSeed = sportContext(scopedQuestion) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
       { role: 'assistant', content: lookupSeed, userQuery: query },
@@ -1522,7 +1524,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (user?.id && files.length === 0 && !fixture) {
+      if (user?.id && files.length === 0 && !fixture && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
