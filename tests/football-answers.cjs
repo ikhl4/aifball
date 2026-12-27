@@ -83,3 +83,27 @@ test('direct chat SSE uses the same league schedule without a model call',async(
   assert.match(events[0].answer,/الجولة 17/);assert.match(events[0].answer,/Test/);
   assert.equal(events[0].conversation_id,'demo');assert.equal(events[1].event,'message_end');
 });
+const {leagueFollowup}=load()('lib/league-followup.ts');
+test('short follow-ups resolve only inside the last structured league response',()=>{
+  const a=scheduleAnswer(parse('الجولة 17 الدوري السعودي'),{...schedule,snapshot:true},now);
+  const resolve=q=>leagueFollowup(q,a,new Date(now));
+  assert.equal(parse(resolve('والجولة اللي بعدها؟')).number,18);
+  assert.equal(parse(resolve('طيب واللي قبلها؟')).number,16);
+  assert.equal(parse(resolve('والجولة ٢١؟')).number,21);
+  assert.equal(parse(resolve('وبكرة؟')).number,1);
+  assert.equal(parse(resolve('والهدافين؟')).kind,'goals');
+  assert.equal(parse(resolve('وصناع اللعب؟')).kind,'assists');
+  for(const q of ['الجولة 3 الدوري الإسباني','من فاز في نهائي الكأس؟','رتبها لي','وش آخر خبر؟'])assert.equal(resolve(q),q);
+  assert.equal(leagueFollowup('وبكرة؟','الجولة 17'), 'وبكرة؟');
+  assert.match(leagueFollowup('واللي بعدها؟',a,new Date('2028-01-03')),/موسم 2026\/27/);
+});
+test('ranking follow-ups keep the competition without including previous player data',()=>{
+  const a=rankingAnswer(parse('هداف الدوري الإنجليزي'),{kind:'goals',league:'eng.1',players:[{id:1,name:'Example',value:8}],source:'FotMob',season:2026},2026);
+  const q=leagueFollowup('وصناع اللعب؟',a,new Date(now));
+  assert.equal(parse(q).code,'eng.1');assert.equal(parse(q).kind,'assists');assert.doesNotMatch(q,/Example/);
+});
+test('penalty totals are attributed to each team separately from the draw',()=>{
+  const g={...game,time:now-1000,state:'final',score:'0–0 (2–4 PEN)'};
+  const answer=scheduleAnswer(parse('مباريات اليوم الدوري السعودي'),{...schedule,games:[g]},now);
+  assert.match(answer,/الهلال \(0\) – النصر \(0\).*الهلال \(2\) – النصر \(4\)/);
+});

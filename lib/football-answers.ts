@@ -65,7 +65,9 @@ export function scheduleAnswer(intent:Intent,data:Schedule,now:number):string|un
     const h=teamName(g.home),a=teamName(g.away);
     const date=new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(g.time);
     const clock=new Date(g.time+10800000).toISOString().slice(11,16);
-    const score=g.score?.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    const score=g.score?.match(/^(\d+)\s*[-–]\s*(\d+)(?:\s*\((\d+)\s*[-–]\s*(\d+) PEN\))?$/);
+    if(g.state==='final'&&score?.[3]&&score[1]===score[2]&&score[3]!==score[4])
+      return '- '+date+' · '+h+' ('+score[1]+') – '+a+' ('+score[2]+') · ركلات الترجيح '+h+' ('+score[3]+') – '+a+' ('+score[4]+')';
     if((g.state==='final'||g.state==='live')&&score)
       return '- '+date+' · '+h+' ('+score[1]+') – '+a+' ('+score[2]+') · '+(g.state==='live'?'مباشر':'انتهت');
     const state=g.state==='cancelled'?'ملغاة':g.state==='postponed'?'مؤجلة':g.state==='tbd'?'الوقت غير محدد':
