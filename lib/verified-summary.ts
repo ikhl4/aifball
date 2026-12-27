@@ -57,5 +57,5 @@ export async function verifySummaryAnswer(answer: string, signal?: AbortSignal, 
 }
 
 export function verifiedSummaryStream(upstream: ReadableStream<Uint8Array>, signal?: AbortSignal, verify = verifySummaryAnswer) {
-  return verifiedChatStream(upstream, signal, verify, 'لم يكتمل التحقق من الملخص. أعد المحاولة.');
+  return verifiedChatStream(upstream, signal, (answer, active) => verify(answer, active), 'لم يكتمل التحقق من الملخص. أعد المحاولة.');
 }

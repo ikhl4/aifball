@@ -1,5 +1,5 @@
 'use client';
-import {matchNameInArabic, matchNumberInArabic, matchDateInArabic} from '../../lib/match-display-ar';
+import {footballDisplayName,matchNameInArabic, matchNumberInArabic, matchDateInArabic} from '../../lib/match-display-ar';
 import {footballLeagues} from '../../lib/football-scoreboard';
 import { matchNarrative,uniquePlayer } from '../../lib/match-narrative';
 import { sofaMatchId } from '../../lib/spatial-report';
@@ -58,7 +58,7 @@ function EspnMatchReport({statsFallback,matchName,isDark=true,autoMatchUrl,event
  if(error && !sourceData && !choices && statsFallback && event===eventId && league===leagueCode) return <>{statsFallback()}</>;
  const theme=isDark?'bg-[#091812] text-gray-100 border-emerald-900/60':'bg-white text-gray-900 border-emerald-200';
  const button='px-4 py-2 rounded-xl border border-emerald-600/40 text-sm disabled:opacity-40';
- const data=sourceData&&{...sourceData,home:{...sourceData.home,name:matchNameInArabic(sourceData.home.name)},away:{...sourceData.away,name:matchNameInArabic(sourceData.away.name)}};
+ const data=sourceData&&{...sourceData,home:{...sourceData.home,name:footballDisplayName(sourceData.home.name)},away:{...sourceData.away,name:footballDisplayName(sourceData.away.name)}};
  const allPlayers=data?[...data.home.players.map(p=>({...p,team:data.home.name,teamId:data.home.id})),...data.away.players.map(p=>({...p,team:data.away.name,teamId:data.away.id}))]:[];
  const selected=allPlayers.find(p=>`${p.teamId}:${p.id}`===player);
  const selectedSide=selected?.teamId===data?.away.id?'away':'home';

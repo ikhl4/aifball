@@ -1,6 +1,6 @@
 import type { SummaryFixture } from './match-followup';
 import { COMPETITIONS } from './competitions';
-import { footballNameInArabic } from './football-names-ar';
+import { footballNameInArabic, teamSearchNames } from './football-names-ar';
 import { normalizeReport, type DetailedMatchReport } from './match-report';
 
 const riyadhDay = new Intl.DateTimeFormat('sv-SE', {
@@ -65,7 +65,7 @@ export async function resolveDatedMatchReport(query: string, signal?: AbortSigna
       if (!['in', 'post'].includes(type?.state || '') || /CANCEL|POSTPON|ABANDON/i.test(type?.name || '')) return false;
       const teams = event.competitions?.[0]?.competitors;
       return teams?.length === 2 && teams.every(({ team }) => team && [team.displayName, team.shortDisplayName, team.name]
-        .some(name => name && (containsName(normalized, name) || containsName(normalized, footballNameInArabic(name) || ''))));
+        .some(name => name && teamSearchNames(name).some(alias=>containsName(normalized, alias))));
     });
     if (events.length !== 1) return null;
     const id = events[0].id;

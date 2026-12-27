@@ -4,7 +4,7 @@ const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm
 function load(file, mocks = {}) {
   const m = { exports: {} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
-    { exports: m.exports, module: m, require: name => mocks[name] || {}, ReadableStream, TextEncoder, TextDecoder, AbortController, setTimeout, clearTimeout, console });
+    { exports: m.exports, module: m, require: name => mocks[name] || (name === './football-names-ar' ? load('lib/football-names-ar.ts') : {}), ReadableStream, TextEncoder, TextDecoder, AbortController, setTimeout, clearTimeout, console });
   return m.exports;
 }
 const intent = load('lib/chat-intent.ts').playerPromptIntent;

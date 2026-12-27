@@ -39,17 +39,17 @@ function mount(path, fetcher) {
   return { render, refresh: () => interval(), unmount: () => effects.forEach(e => e.cleanup?.()), text: () => JSON.stringify(render()) };
 }
 
-test('center isolates league failures and retains results during refresh', async () => {
+test('center preserves unknown team spellings, isolates failures and keeps results during refresh', async () => {
   let fail = false;
   const app = mount('app/components/LiveMatchCenter.tsx', async () => {
     if (fail) throw new Error('offline');
     return { ok: true, json: async () => ({ matches: { 'ksa.1': [sample()] }, failed: 1 }) };
   });
   app.render({language:'ar'}); await settle();
-  assert.match(app.text(), /هومي/); assert.match(app.text(), /تعذّر تحديث/);
+  assert.match(app.text(), /Home/); assert.match(app.text(), /تعذّر تحديث/);
   fail = true; app.refresh();
-  assert.match(app.text(), /هومي/); assert.doesNotMatch(app.text(), /جاري جلب المباريات/);
-  await settle(); assert.match(app.text(), /هومي/); app.unmount();
+  assert.match(app.text(), /Home/); assert.doesNotMatch(app.text(), /جاري جلب المباريات/);
+  await settle(); assert.match(app.text(), /Home/); app.unmount();
 });
 
 test('live and completed match buttons open the report for their own event', async () => {

@@ -1,3 +1,4 @@
+import { clubMentions } from './football-names-ar';
 /** Conservative prompt selection; this is a hint, never a player identity lookup. */
 const shortPlayerNames: Record<string, string> = {
   'سورلوث': 'Alexander Sørloth', 'سورلوت': 'Alexander Sørloth',
@@ -29,7 +30,7 @@ export function playerPromptIntent(query: string, options: { conversationId?: st
   const seasonProfile = /(?:ملف|بروفايل)\s+.{1,100}(?:إحصا|احصا|موسم|بطولة)/u.test(q);
   const explicit = /اعتزال|اعتزل|معتزل|retired|retirement|مسير|لاعب|بطاقة|بطاقه|راتب|عقد|سوقي|\b(?:career|player|profile|salary|contract)\b/i.test(q);
   const question = /^(?:متى|كيف|لماذا|وين|من|هل|كم|وش|ايش|ما|أين|اين|ابي|أبي|ابغى|أبغى|اعطني|أعطني|اكتب|اشرح|أشرح|وضح|عرّف|عرف|وشلون|where|when|how|who|what|why|can|is|show|give|tell)(?:\s|$)/i.test(q);
-  const club = /(?:ريال مدريد|بايرن ميونخ|كريستال بالاس|توتنهام|إشبيلية|اشبيلية|فالنسيا|كومو|نابولي|الاتحاد|الهلال|النصر|الأهلي|الاهلي|برشلونة|برشلونه|منتخب|نادي|\b(?:real madrid|bayern munich|crystal palace|tottenham|sevilla|valencia|como|napoli|barcelona|club|fc|united|city)\b)/i.test(q);
+  const club = clubMentions(q).length>0 || /(?:ريال مدريد|بايرن ميونخ|كريستال بالاس|توتنهام|إشبيلية|اشبيلية|فالنسيا|كومو|نابولي|الاتحاد|الهلال|النصر|الأهلي|الاهلي|برشلونة|برشلونه|منتخب|نادي|\b(?:real madrid|bayern munich|crystal palace|tottenham|sevilla|valencia|como|napoli|barcelona|club|fc|united|city)\b)/i.test(q);
   // Bare names are inferred only at the start of a conversation; short followups
   // such as «كم عمره» retain their existing conversation context.
   const bareName = !question && !club && (Boolean(playerNameSearchHint(q)) ||

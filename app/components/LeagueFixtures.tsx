@@ -31,7 +31,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   const fmt=(time:number,opts:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(ar?'ar-SA-u-ca-gregory':'en-GB',{...opts,timeZone:'Asia/Riyadh'}).format(time);
   const dateLabel=(g:Fixture)=>fmt(g.time,{weekday:'long',day:'numeric',month:'long'});
   const labels=new Map(data.games.flatMap(g=>[g.home,g.away]).map(s=>[s.name,s.arabic] as const));
-  const name=(s:string)=>ar?labels.get(s)||footballNameInArabic(s)||s:s;
+  const name=(s:string)=>ar?footballNameInArabic(s)||labels.get(s)||s:s;
   const clubs=[...new Set(data.games.flatMap(g=>[g.home.name,g.away.name]))].sort((a,b)=>name(a).localeCompare(name(b)));
   const games=data.games.filter(g=>!club||g.home.name===club||g.away.name===club);
   const next=nextGame(games,now);

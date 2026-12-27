@@ -24,7 +24,7 @@ export async function POST(request:Request){
  request.signal.addEventListener('abort',abort,{once:true});
  try{
   const today=day(new Date());
-  const explicit=query.match(/\\b(20\\d\\d-\\d\\d-\\d\\d)\\b/)?.[1];
+  const explicit=query.match(/\b(20\d\d-\d\d-\d\d)\b/)?.[1];
   const latest=explicit||today;
   const currentMonth=new Date(latest.slice(0,7)+'-01T12:00:00Z');
   const monthKeys:string[]=[];
