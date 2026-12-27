@@ -107,3 +107,56 @@ test('penalty totals are attributed to each team separately from the draw',()=>{
   const answer=scheduleAnswer(parse('مباريات اليوم الدوري السعودي'),{...schedule,games:[g]},now);
   assert.match(answer,/الهلال \(0\) – النصر \(0\).*الهلال \(2\) – النصر \(4\)/);
 });
+
+test('full Roshn feed names also resolve Arabic next-match questions without a translated side', ()=>{
+  const q=parse('متى يلعب الاتحاد في دوري روشن؟');
+  const g={...game,home:{name:'Al-Ittihad FC'},away:{name:'Al-Hilal Saudi FC'}};
+  assert.match(scheduleAnswer(q,{...schedule,games:[g]},now),/الاتحاد × الهلال/);
+  const youth={...g,home:{name:'Al-Ittihad FC U21'}};
+  assert.equal(scheduleAnswer(q,{...schedule,games:[youth]},now),undefined);
+});
+
+test('goals and assists use distinct official destinations; standings and other leagues are not relabelled',()=>{
+  const {officialPlayerStats:link}=load()('lib/competitions.ts');
+  assert.equal(new URL(link('ksa.1','goals')).hostname,'www.spl.com.sa');
+  assert.match(link('ksa.1','assists','en'),/\/en\/stats\/players$/);
+  assert.notEqual(link('eng.1','goals'),link('eng.1','assists'));
+  assert.equal(new URL(link('eng.1','assists')).hostname,'www.premierleague.com');
+  assert.equal(link('ksa.1','standings'),undefined);
+  assert.equal(link('esp.1','goals'),undefined);
+});
+
+test('when both providers deny access, chat returns a useful official link, not invented totals',async()=>{
+  let calls=0;
+  const {footballAnswer}=load({'next/server':{NextResponse:Response}},{
+    process:{env:{API_SPORTS_KEY:'test'}},console:{warn(){}},
+    fetch:async()=>{calls++;return new Response(null,{status:403});}
+  })('lib/football-answers.ts');
+  for(const [query,domain] of [
+    ['مين هداف الدوري السعودي','www.spl.com.sa'],['صناع اللعب في الدوري السعودي','www.spl.com.sa'],
+    ['هداف الدوري الإنجليزي','www.premierleague.com'],['صناع اللعب في الدوري الإنجليزي','www.premierleague.com']
+  ]){
+    const answer=await footballAnswer(parse(query),new AbortController().signal);
+    assert.match(answer,/تعذّر تأكيد/);
+    assert.ok(answer.includes('https://'+domain+'/'));
+    assert.doesNotMatch(answer,/403|API-Football|FotMob|test-key|^- /m);
+  }
+  assert.equal(calls,8);
+});
+
+test('verified scorer data wins over navigation, and an invalid table cannot become a player list',async()=>{
+  let json;
+  const {footballAnswer}=load({
+    '../app/api/football-leaders/route':{GET:async url=>{
+      json.season=Number(new URL(url.url).searchParams.get('season'));
+      return Response.json(json);
+    }}
+  })('lib/football-answers.ts');
+  const q=parse('مين هداف الدوري السعودي؟');
+  json={source:'FotMob',league:'ksa.1',kind:'goals',players:[{id:42,name:'Player',value:8}]};
+  const ask=()=>footballAnswer(q,new AbortController().signal);
+  assert.match(await ask(),/Player · 8/);
+  json.kind='assists';
+  assert.doesNotMatch(await ask(),/Player/);
+  assert.match(await ask(),/spl\.com\.sa/);
+});

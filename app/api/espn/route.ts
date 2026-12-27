@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createInflightRequests } from '../../../lib/inflight-request';
 import { matchFilterState } from '../../../lib/live-match-filters';
 import { footballLeagues, type FootballEvent } from '../../../lib/football-scoreboard';
 
@@ -6,14 +7,18 @@ export const maxDuration = 20;
 
 const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=25, stale-while-revalidate=25' };
 
-async function scoreboard(league: string, date: string) {
-  const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${date}&limit=300`, {
-    next: { revalidate: 25 }, signal: AbortSignal.timeout(8500),
+// Only public boards are shared. Keep the date, league and per-request filters separate.
+const shareBoard = createInflightRequests<{ events: FootballEvent[] }>();
+function scoreboard(league: string, date: string) {
+  return shareBoard(league + ':' + date, async () => {
+    const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${date}&limit=300`, {
+      next: { revalidate: 25 }, signal: AbortSignal.timeout(8500),
+    });
+    if (!response.ok) throw new Error(`ESPN status ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.events)) throw new Error('Invalid scoreboard');
+    return data;
   });
-  if (!response.ok) throw new Error(`ESPN status ${response.status}`);
-  const data = await response.json();
-  if (!Array.isArray(data?.events)) throw new Error('Invalid scoreboard');
-  return data;
 }
 
 export async function GET(request: Request) {
@@ -49,10 +54,11 @@ export async function GET(request: Request) {
     // Include previous-day kickoffs still in progress after midnight in Riyadh.
     const codes = footballLeagues.map(([id]) => id);
     const results = await Promise.allSettled(codes.map(async code => {
+      // A 00:30 Riyadh kickoff can be listed on the previous feed day on any tab.
       const days = await Promise.allSettled([scoreboard(code, date), scoreboard(code, previous)]);
       if (days.every(result => result.status === 'rejected')) throw new Error('Scoreboard unavailable');
       return {
-        events: days.flatMap(result => result.status === 'fulfilled' ? result.value.events as FootballEvent[] : []),
+        events: days.flatMap(result => result.status === 'fulfilled' ? result.value.events : []),
         partial: days.some(result => result.status === 'rejected'),
       };
     }));
@@ -77,7 +83,7 @@ export async function GET(request: Request) {
     if (!boards.length) throw new Error('Scoreboard unavailable');
     const events = new Map<string, FootballEvent>();
     for (const board of boards) {
-      for (const event of board.events as FootballEvent[]) {
+      for (const event of board.events) {
         if (!events.has(event.id)) events.set(event.id, event);
       }
     }

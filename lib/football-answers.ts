@@ -1,4 +1,4 @@
-import { COMPETITIONS } from './competitions';
+import { COMPETITIONS, officialPlayerStats } from './competitions';
 import { calendarYear, domestic, seasonFor, type Fixture, type Schedule, type Side } from './league-fixtures';
 import { footballNameInArabic } from './football-names-ar';
 
@@ -113,7 +113,17 @@ export async function footballAnswer(intent:Intent,signal:AbortSignal){
     if(kind==='goals'||kind==='assists'||kind==='leader'){
       const r=kind==='leader'?await (await import('../app/api/standings/route')).GET(request('standings')):
         await (await import('../app/api/football-leaders/route')).GET(request('football-leaders'));
-      if(r.ok)return rankingAnswer(intent,await r.json(),year);
+      if(r.ok){
+        const answer=rankingAnswer(intent,await r.json(),year);
+        if(answer)return answer;
+      }
+      // A failed leaderboard is not evidence that a player has zero goals or assists.
+      // For covered leagues, do not turn a known outage into an ungrounded model answer.
+      const page=officialPlayerStats(code,kind);
+      if(page && !signal.aborted){
+        const metric=kind==='goals'?'ترتيب الهدافين':'ترتيب صنّاع اللعب';
+        return 'تعذّر تأكيد '+metric+' في '+title(code,year)+' حاليًا.\n\n[إحصائيات اللاعبين على موقع الدوري]('+page+')';
+      }
     }else{
       const r=await (await import('../app/api/league-fixtures/route')).GET(request('league-fixtures'));
       if(r.ok)return scheduleAnswer(intent,await r.json(),Date.now());

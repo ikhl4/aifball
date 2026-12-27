@@ -2,7 +2,7 @@
 import { footballDisplayName } from '../../lib/match-display-ar';
 
 import { useEffect, useState } from 'react';
-import { COMPETITIONS } from '../../lib/competitions';
+import { COMPETITIONS, officialPlayerStats } from '../../lib/competitions';
 import type { AppLanguage } from '../../lib/app-language';
 import LeagueFixtures from './LeagueFixtures';
 import { domestic } from '../../lib/league-fixtures';
@@ -20,6 +20,8 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
   const [leaderSource, setLeaderSource] = useState('');
   const [showAll, setShowAll] = useState(false);
   const selectedCompetition = COMPETITIONS[league];
+  const [retry, setRetry] = useState(0);
+  const statsUrl = officialPlayerStats(league, tab, language);
   useEffect(() => {
     if (otherSports || tab === 'standings' || tab === 'fixtures') return;
     const controller = new AbortController();
@@ -38,7 +40,7 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
       })
       .catch(() => { if (!controller.signal.aborted) setLeadersStatus('unavailable'); });
     return () => controller.abort();
-  }, [league, tab, otherSports]);
+  }, [league, tab, otherSports, retry]);
   return (
     <div className="p-2 sm:p-5 space-y-2 sm:space-y-3" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <div role="group" aria-label={t('نوع الرياضة','Sport')} className="grid grid-cols-2 gap-2">
@@ -88,7 +90,20 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
           {showAttribution && <span className="text-xs opacity-60">{leaderSource}</span>}
         </header>
         {leadersStatus==='loading' && <p role="status" className="p-3 text-sm">{t('جارٍ جلب الأرقام الموثقة…','Loading verified statistics…')}</p>}
-        {leadersStatus==='unavailable' && <p role="status" className="p-3 text-sm">{t('لا تتوفر بيانات مؤكدة للهدافين أو صناع اللعب في هذه البطولة حاليًا.', 'Verified leaderboard data is unavailable for this competition.')}</p>}
+        {leadersStatus==='unavailable' && <div className="space-y-2 p-3 text-sm">
+          <p role="status">{tab==='goals'
+            ? t('تعذّر تأكيد ترتيب الهدافين حاليًا.', 'Verified scoring data is unavailable right now.')
+            : t('تعذّر تأكيد ترتيب صنّاع اللعب حاليًا.', 'Verified assist data is unavailable right now.')}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={()=>setRetry(n=>n+1)}
+              className="rounded-lg border border-emerald-600/40 px-3 py-2 font-bold">
+              {t('إعادة المحاولة', 'Try again')}
+            </button>
+            {statsUrl && <a href={statsUrl} target="_blank" rel="noopener noreferrer" className="py-2 underline underline-offset-4">
+              {t('إحصائيات الدوري الرسمية', 'Official league stats')}
+            </a>}
+          </div>
+        </div>}
         {leadersStatus==='ready' && <>
           {(showAll?leaders:leaders.slice(0,5)).map((player,index) => <div key={player.id} className="flex items-center gap-2 border-t border-emerald-700/15 px-2 py-2">
             <bdi className="w-5 shrink-0 text-center text-xs font-extrabold text-emerald-500">{index+1}</bdi>

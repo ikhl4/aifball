@@ -99,7 +99,7 @@ function route(fetcher, now = '2026-12-31T22:30:00Z', query = 'league=ksa.1') {
   const module = { exports: {} };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   const code = ts.transpileModule(fs.readFileSync('app/api/espn/route.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
+  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('inflight-request') ? support('lib/inflight-request.ts') : id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
     fetch: fetcher, Date: Clock, Intl, URL, AbortController, AbortSignal, setTimeout, clearTimeout, console: { error() {} } });
   return date => module.exports.GET(new Request(`https://example.test/api/espn?${query}&date=${date}`));
 }
@@ -158,4 +158,55 @@ test('extended days use Riyadh across year boundaries; reject arbitrary offsets'
   for (const day of ['minus3','minus2','plus2','plus3']) assert.equal((await get(day)).status,200);
   assert.deepEqual(dates,['20261229','20261230','20270103','20270104']);
   assert.equal((await get('plus4')).status,400);
+});
+
+test('a pending public board is shared only for the same league and day; refresh reads again', async () => {
+  const calls = [];
+  const get = route(async url => {
+    calls.push(url);
+    await settle();
+    return response([sample(String(calls.length))]);
+  });
+  const replies = await Promise.all(Array.from({length:100}, () => get('tomorrow')));
+  assert.ok(replies.every(r => r.status === 200 && r.data.events.length === 1));
+  assert.equal(calls.length, 1);
+  await get('tomorrow');
+  assert.equal(calls.length, 2);
+  await Promise.all([get('minus3'), get('plus3')]);
+  assert.equal(new Set(calls).size, 3);
+});
+
+test('grouped dates share overlapping feeds and include both sides of Riyadh midnight', async () => {
+  const urls = [];
+  const get = route(async url => {
+    urls.push(url);
+    if (!url.includes('/ksa.1/')) return response([]);
+    return response([
+      { ...sample('before'), date: '2027-01-03T20:59:00Z' },
+      { ...sample('inside'), date: '2027-01-03T21:00:00Z' },
+      { ...sample('after'), date: '2027-01-04T21:00:00Z' },
+    ]);
+  }, '2026-12-31T22:30:00Z', 'league=all&grouped=1');
+  const [{data, status}, near] = await Promise.all([get('plus3'), get('plus2')]);
+  assert.equal(near.status, 200);
+  assert.deepEqual(Array.from(near.data.matches['ksa.1'], game => game.id), ['before']);
+  assert.equal(status, 200);
+  assert.equal(data.failed, 0);
+  assert.deepEqual(Array.from(data.matches['ksa.1'], game => game.id), ['inside']);
+  const codes = support('lib/football-scoreboard.ts').footballLeagues.map(([code]) => code);
+  assert.equal(Object.keys(data.matches).length, codes.length);
+  for (const code of codes) {
+    const dates = urls.filter(url => url.includes('/'+code+'/')).map(url => new URL(url).searchParams.get('dates'));
+    assert.deepEqual(dates.sort(), ['20270102','20270103','20270104']);
+  }
+});
+
+test('a malformed public response is shared as a failure and does not poison retry', async () => {
+  let calls = 0;
+  const get = route(async () => ++calls === 1 ? { ok: true, json: async () => ({}) } : response([]));
+  const failed = await Promise.all([get('today'), get('today')]);
+  assert.deepEqual(failed.map(r => r.status), [502,502]);
+  assert.equal(calls, 1);
+  assert.equal((await get('today')).status, 200);
+  assert.equal(calls, 2);
 });
