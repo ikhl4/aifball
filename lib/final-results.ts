@@ -62,7 +62,7 @@ function intent(rest:string):Ask|undefined{
     .replace(/^(?:the |في )/,'').replace(/ (?:فقط|بس|only)$/,'').trim();
   if(!body || /^(?:فقط|بس|كم انتهي|كم انتهت|كم النتيج[ةه]|وش النتيج[ةه]|وش كانت النتيج[ةه]|كم كانت النتيج[ةه])$/.test(words))return 'result';
   if(/^(?:بعد (?:الوقت )?الاضافي|after extra time|aet)$/.test(body))return 'extra';
-  if(/^(?:(?:بعد (?:الوقت )?الاضافي )?قبل (?:ركلات |ضربات )?الترجيح|(?:after extra time )?before (?:the )?(?:shootout|penalties|penalty shoot-?out))$/.test(body))return 'before';
+  if(/^(?:(?:بعد (?:الوقت )?الاضافي و?)?قبل (?:ركلات |ضربات )?الترجيح|(?:after extra time (?:and )?)?before (?:the )?(?:shootout|penalties|penalty shoot-?out))$/.test(body))return 'before';
   if(/^(?:بعد (?:الوقت )?(?:الاصلي|النظامي)|(?:بعد )?90 (?:دقيقه|دقيقة)|(?:after )?90 (?:min|minutes)|after (?:normal|regular) time|in regulation)$/.test(body))return 'normal';
   if(/^(?:ركلات الترجيح|الترجيح|بلنتيات|ركلات الجزاء الترجيحية|penalties|(?:penalty )?shoot-?out(?: score)?)$/.test(body))return 'pens';
 }
@@ -149,7 +149,7 @@ export function finalResearchQuery(query:string, previous:string, locale:string)
   if(!previous || !query || query.length>90 || locale==='other')return;
   const q=clean(query);
   const switchYear=q.match(/^(?:طيب |و|what about |and |how about )?(20\d{2})$/);
-  if(!switchYear && !/^(?:طيب |and )?و?(?:مين حكم|من حكم|مين كان الحكم|مين كان الحارس|من كان المدرب|كم كان الاستحواذ|كم كان الحضور|وين انلعبت|اي ملعب|وش كانت التشكيل[هة]|هات الملخص|عطني الملخص|عطني الاحصاييات|كم كانت النتيج[هة] في الشوط الاول|who refereed(?: it)?|who was the referee|where was it played|who assisted|what was the attendance|who were the coaches|what was the half[- ]time score|show me the highlights|match stats)$/.test(q))return;
+  if(!switchYear && !/^(?:طيب |and )?و?(?:مين حكم|من حكم|مين كان الحكم|مين كان الحارس|من كان المدرب|كم كان الاستحواذ|كم كان الحضور|وين انلعبت|اي ملعب|وش كانت التشكيل[هة]|هات الملخص|عطني الملخص|عطني الاحصاييات|كم كانت النتيج[هة] في الشوط الاول|كيف انتهي الشوط الاول|كم انتهي الشوط الاول|مين سجل اول هدف|مين سجل الهدف الاول|who scored first|who refereed(?: it)?|who was the referee|where was it played|who assisted|what was the attendance|who were the coaches|what was the half[- ]time score|show me the highlights|match stats)$/.test(q))return;
   const last=previousGame(previous);
   if(!last)return;
   const en=locale==='en';

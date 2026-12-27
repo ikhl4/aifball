@@ -5,7 +5,7 @@ const {answerLocale}=shared('lib/club-search');
 const ask=(q,last='',ui='ar')=>finalAnswer(q,answerLocale(q,ui),last);
 const ar='كم انتهى نهائي كأس العالم 2022 بعد الوقت الإضافي؟ أبي النتيجة قبل الترجيح مع رابط تقرير المباراة بسطر واحد.';
 test('answer requested stage and attach the score evidence, not the provider home page',()=>{
- for(const query of [ar,'نتيجة نهائي كأس العالم ٢٠٢٢ قبل ركلات الترجيح؟','نَـهَائِي كأس العالم 2022 قبل الترجيح']){
+ for(const query of [ar,'نتيجة نهائي كأس العالم 2022 بعد الوقت الإضافي وقبل الترجيح','نتيجة نهائي كأس العالم ٢٠٢٢ قبل ركلات الترجيح؟','نَـهَائِي كأس العالم 2022 قبل الترجيح']){
   const result=ask(query,'','en');
   assert.match(result,/الأرجنتين 3–3 فرنسا/);
   assert.match(result,/https:\/\/www\.uefa\.com\/news\/[^)]+france-at-the-2022-world-cup/);
@@ -65,7 +65,7 @@ test('unsupported finals, extra demands and live questions never get an archive 
 test('plain API handles exact results via existing SSE format, no network or model, and retains conversation id',async()=>{
  let calls=0;
  const api=load({'next/server':{NextResponse:{json:(a,b)=>Response.json(a,b)}}},{fetch:async()=>{calls++;throw Error('network')}})('app/api/chat/route.ts');
- for(const query of [ar,'What was the score of the 2022 World Cup final?','نتيجة نهائي يورو 2024']){
+ for(const query of [ar,'نتيجة نهائي كأس العالم 2022 بعد الوقت الإضافي وقبل الترجيح','What was the score of the 2022 World Cup final?','نتيجة نهائي يورو 2024']){
    const response=await api.POST(new Request('https://local.invalid/api/chat',{method:'POST',body:JSON.stringify({query,language:'ar',conversation_id:'local-thread'})}));
    const lines=(await response.text()).trim().split('\n\n').map(l=>JSON.parse(l.replace(/^data: /,'')));
    assert.deepEqual(lines.map(e=>e.event),['message','message_end']);
@@ -79,6 +79,7 @@ test('unsupported follow-ups get the confirmed edition but no invented statistic
  const a=ask('نهائي كأس العالم 2022');
  assert.match(finalResearchQuery('طيب كم كان الاستحواذ؟',a,'ar'),/نهائي كأس العالم 2022/);
  assert.match(finalResearchQuery('Who was the referee?',a,'en'),/2022 final/);
+ assert.match(finalResearchQuery('كم انتهى الشوط الأول؟',a,'ar'),/نهائي كأس العالم 2022/);
  const newQuestion=finalResearchQuery('طيب ٢٠٢٦؟',a,'ar');
  assert.match(newQuestion,/2026/);assert.doesNotMatch(newQuestion,/2022|الأرجنتين|فرنسا|https/);
  for(const other of ['كم كان الاستحواذ للهلال؟','مين سجل لليفربول؟','وش نتيجة مباراة الأمس؟','وش رايك؟'])assert.equal(finalResearchQuery(other,a,'ar'),undefined);
