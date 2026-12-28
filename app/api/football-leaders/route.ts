@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { espnLeaders } from '../../../lib/espn-leaders';
 import { fetchLeaderProvider } from '../../../lib/leader-provider-backoff';
 
 // FotMob's public web endpoints are unofficial and can change or block server traffic.
@@ -145,21 +146,26 @@ export async function GET(request: Request) {
   if (!Object.prototype.hasOwnProperty.call(fotmobIds, league) || (kind !== 'goals' && kind !== 'assists')) {
     return NextResponse.json({error:'Unsupported competition',players:[]},{status:400});
   }
-  const key = league + ':' + kind;
+  const now = new Date(Date.now() + 10800000);
+  const year = now.getUTCFullYear();
+  const season = league === 'usa.1' || now.getUTCMonth() >= 6 ? year : year - 1;
+  const key = league + ':' + season + ':' + kind;
   const existing = pending.get(key);
   if (existing) return (await existing).clone();
-  const task = loadLeaders(request).finally(() => pending.delete(key));
+  const task = loadLeaders(league, kind, season).finally(() => pending.delete(key));
   pending.set(key, task);
   return (await task).clone();
 }
 
-async function loadLeaders(request: Request) {
-  const params=new URL(request.url).searchParams;
-  const league=params.get('league')||'ksa.1';
-  const kind=params.get('kind');
-  if (!Object.prototype.hasOwnProperty.call(fotmobIds,league) || (kind!=='goals' && kind!=='assists')) return NextResponse.json({error:'Unsupported competition',players:[]},{status:400});
-  const now=new Date(Date.now()+10800000), year=now.getUTCFullYear();
-  const season=league==='usa.1'?year:(now.getUTCMonth()<6?year-1:year);
+async function loadLeaders(league: string, kind: 'goals' | 'assists', season: number) {
+  // One public scoring page covers both metrics without spending a paid request.
+  try {
+    const players = (await espnLeaders(league, season))?.[kind];
+    if (players?.length) return NextResponse.json({players, source:'ESPN', season, league, kind} satisfies LeaderResponse);
+    console.warn('[Leaders] ESPN has no validated stats', {league, kind, season});
+  } catch (err) {
+    console.warn('[Leaders] ESPN unavailable', {league, kind, reason:err instanceof Error ? err.message : 'unknown'});
+  }
   try{
     const players=await fotmobLeaders(league,kind,season);
     if(players.length) return NextResponse.json({players,source:'FotMob',season,league,kind} satisfies LeaderResponse);
