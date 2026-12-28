@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { completePortraits } from '../../../lib/leader-portraits';
 import { espnLeaders } from '../../../lib/espn-leaders';
 import { fetchLeaderProvider } from '../../../lib/leader-provider-backoff';
 
@@ -45,7 +46,10 @@ function normalize(list: unknown[], stat: string): Leader[] {
     if (id === null || !Number.isSafeInteger(id) || id <= 0 || !name || value === null || !Number.isInteger(value) || value < 0 || seen.has(id)) continue;
     seen.add(id);
     const team = str(athlete.teamName ?? record(athlete.team).name);
-    output.push({ id, name, team, photo: playerImage(id), logo: null, value });
+    const teamId = number(athlete.teamId ?? record(athlete.team).id);
+    const logo = teamId && Number.isSafeInteger(teamId) && teamId > 0
+      ? 'https://images.fotmob.com/image_resources/logo/teamlogo/'+teamId+'.png' : null;
+    output.push({ id, name, team, photo: playerImage(id), logo, value });
   }
   return output.sort((a,b) => b.value - a.value).slice(0,20);
 }
@@ -161,7 +165,10 @@ async function loadLeaders(league: string, kind: 'goals' | 'assists', season: nu
   // One public scoring page covers both metrics without spending a paid request.
   try {
     const players = (await espnLeaders(league, season))?.[kind];
-    if (players?.length) return NextResponse.json({players, source:'ESPN', season, league, kind} satisfies LeaderResponse);
+    if (players?.length) {
+      const enriched = await completePortraits(players,league,fotmobIds[league],season,kind);
+      return NextResponse.json({players: enriched, source:'ESPN', season, league, kind} satisfies LeaderResponse);
+    }
     console.warn('[Leaders] ESPN has no validated stats', {league, kind, season});
   } catch (err) {
     console.warn('[Leaders] ESPN unavailable', {league, kind, reason:err instanceof Error ? err.message : 'unknown'});

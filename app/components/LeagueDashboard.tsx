@@ -1,6 +1,7 @@
 'use client';
 import { footballDisplayName } from '../../lib/match-display-ar';
 
+import { espnSoccerBadge } from '../../lib/sports-media';
 import FootballTeamBadge from './FootballTeamBadge';
 import { officialClubBadge, standingsBadge } from '../../lib/official-club-badges';
 
@@ -1148,7 +1149,8 @@ export default function LeagueDashboard({
                     lang,
                     result?.source ?? null
                   );
-                  const badge = standingsBadge(result?.source ?? null, team.id) ?? team.logo;
+                  const badge = standingsBadge(result?.source ?? null, team.id) ?? team.logo ??
+                    (result?.source === 'ESPN' ? espnSoccerBadge(team.id) : undefined) ?? null;
 
                   const zoneStripe = zoneBorder(
                     team.zone

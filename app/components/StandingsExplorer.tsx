@@ -4,6 +4,8 @@ import { footballDisplayName, matchNameInArabic } from '../../lib/match-display-
 import { useEffect, useState } from 'react';
 import { COMPETITIONS } from '../../lib/competitions';
 import type { AppLanguage } from '../../lib/app-language';
+import RankingMedia from './RankingMedia';
+import { officialClubBadge } from '../../lib/official-club-badges';
 import LeagueFixtures from './LeagueFixtures';
 import { domestic } from '../../lib/league-fixtures';
 import LeagueDashboard from './LeagueDashboard';
@@ -92,9 +94,8 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
         {leadersStatus==='ready' && <>
           {(showAll?leaders:leaders.slice(0,5)).map((player,index) => <div key={player.id} className="flex items-center gap-2 border-t border-emerald-700/15 px-2 py-2">
             <bdi className="w-5 shrink-0 text-center text-xs font-extrabold text-emerald-500">{index+1}</bdi>
-            {player.photo && <img src={player.photo} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover"/>}
+            <RankingMedia key={[player.id,player.photo,player.logo].join(':')} name={player.name} photo={player.photo} logo={officialClubBadge(player.team) ?? player.logo}/>
             <div className="min-w-0 flex-1"><bdi dir="auto" className="block truncate text-xs font-bold">{language === 'ar' ? matchNameInArabic(player.name) : player.name}</bdi><bdi dir="auto" className="block truncate text-[11px] opacity-60">{language === 'ar' ? footballDisplayName(player.team,'ar') : player.team}</bdi></div>
-            {player.logo && <img src={player.logo} alt="" className="h-5 w-5 shrink-0 object-contain"/>}
             <bdi className="min-w-7 text-center text-sm font-extrabold">{player.value}</bdi>
           </div>)}
           {leaders.length>5 && <button type="button" onClick={()=>setShowAll(!showAll)} className="w-full border-t border-emerald-700/15 px-3 py-2 text-xs font-bold text-emerald-500">

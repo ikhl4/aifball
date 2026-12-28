@@ -105,3 +105,32 @@ test('saved international fixtures preserve local kickoffs and knockout rounds',
   }
   assert.equal((await dates.calendar('arg.1',2026)).games.at(-1).round,null);
 });
+
+test('all saved calendars include both crests, even offline; Hull and Leeds are different clubs',async()=>{
+  const fs=require('node:fs');
+  for(const file of fs.readdirSync('lib/fixtures-2026').filter(n=>n.endsWith('.json'))){
+    const league=file.slice(0,-5);
+    const {games}=await dates.calendar(league,2026);
+    const logos=new Map();
+    for(const g of games)for(const side of [g.home,g.away]){
+      assert.match(side.logo,/^https:\/\/(?:a\.espncdn\.com|images\.fotmob\.com)\//,league+': '+side.name);
+      if(logos.has(side.name))assert.equal(logos.get(side.name),side.logo);
+      logos.set(side.name,side.logo);
+    }
+    assert.equal(new Set(logos.values()).size,logos.size,league);
+    if(league==='eng.1'){
+      assert.match(logos.get('Hull City AFC'),/\/306\.png$/);
+      assert.match(logos.get('Leeds United FC'),/\/357\.png$/);
+    }
+  }
+});
+test('scoreboard IDs never get used as another source’s IDs',()=>{
+  const [game]=normalize([{id:31,date:past.status.utcTime,competitions:[{competitors:[
+    {homeAway:'home',team:{displayName:'Hull City',id:'306'}},
+    {homeAway:'away',team:{displayName:'Leeds',id:357,logos:[{href:'https://img.example/leeds.png'}]}},
+  ]}]}],'ESPN',2026);
+  assert.match(game.home.logo,/\/306\.png$/);
+  assert.equal(game.away.logo,'https://img.example/leeds.png');
+  const [fot]=normalize([{...past,home:{id:306,name:'Different'}}],'FotMob',2026);
+  assert.match(fot.home.logo,/fotmob\.com\/.*306\.png$/);
+});

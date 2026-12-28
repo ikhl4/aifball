@@ -1,6 +1,8 @@
+import { officialFormulaRows } from '../../../lib/official-formula-standings';
+import { formulaMedia } from '../../../lib/sports-media';
 import { NextResponse } from 'next/server';
 
-type Entry = { rank: number; name: string; value: string; secondary?: string; logo?: string };
+type Entry = { rank: number; name: string; value: string; secondary?: string; photo?: string; logo?: string };
 type RankResult = { title: string; metric: string; source: string; entries: Entry[]; season?: string };
 const leagues: Record<string, [string, string, string]> = {
   NBA: ['basketball','nba','ترتيب دوري كرة السلة NBA'],
@@ -49,26 +51,44 @@ async function tennis(code: string, english:boolean, signal?:AbortSignal): Promi
     const rank = numeric(item.current);
     const name = (english?str:local)(item?.athlete?.displayName);
     const pts = numeric(item.points);
-    return rank && name && pts !== null ? [{rank, name, value: String(pts), secondary: str(item?.athlete?.citizenshipCountry), logo: validImage(item?.athlete?.flag)}] : [];
+    return rank && name && pts !== null ? [{rank, name, value: String(pts), secondary: str(item?.athlete?.citizenshipCountry), photo: validImage(item.athlete?.headshot?.href) ?? validImage(item.athlete?.headshot),
+      logo: validImage(item.athlete?.flag?.href) ?? validImage(item.athlete?.flag)}] : [];
   }).sort((a: Entry,b: Entry) => a.rank-b.rank).slice(0,100);
   return { title:code==='ATP'?'التصنيف العالمي للتنس – رجال':'التصنيف العالمي للتنس – سيدات',metric:'النقاط',source:'ESPN (ATP/WTA)',entries };
 }
 async function f1(code: string, english:boolean, signal?:AbortSignal): Promise<RankResult> {
   const kind = code === 'F1_DRIVERS' ? 'driverstandings' : 'constructorstandings';
   const season = new Date().getUTCFullYear();
-  const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100',signal);
-  const lists: any[] = payload?.MRData?.StandingsTable?.StandingsLists || [];
-  if (String(lists[0]?.season)!==String(season)) throw Error('Season mismatch');
-  const standings: any[] = lists[0]?.[kind === 'driverstandings' ? 'DriverStandings' : 'ConstructorStandings'] || [];
-  const entries = standings.flatMap(item => {
-    const rank=numeric(item.position), points=numeric(item.points);
-    const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
-    return rank && points !== null && str(person) ? [{
-      rank, name:(english?str:local)(person), value:String(points),
-      secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
-    }] : [];
-  }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
-  return {title:code==='F1_DRIVERS'?'ترتيب سائقي الفورمولا 1':'ترتيب فرق الفورمولا 1',metric:'النقاط',source:'Jolpica F1',season:String(season),entries};
+  const title=code==='F1_DRIVERS'?'ترتيب سائقي الفورمولا 1':'ترتيب فرق الفورمولا 1';
+  const drivers=kind==='driverstandings';
+  // Reserve some of the request deadline for the official table if Jolpica
+  // is down, returns a different edition, or sends an empty leaderboard.
+  try {
+    const deadline=AbortSignal.timeout(4200);
+    const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100',signal ? AbortSignal.any([signal,deadline]) : deadline);
+    const lists: any[] = payload?.MRData?.StandingsTable?.StandingsLists || [];
+    if (String(lists[0]?.season)!==String(season)) throw Error('Season mismatch');
+    const standings: any[] = lists[0]?.[kind === 'driverstandings' ? 'DriverStandings' : 'ConstructorStandings'] || [];
+    const entries = standings.flatMap(item => {
+      const rank=numeric(item.position), points=numeric(item.points);
+      const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
+      return rank && points !== null && str(person) ? [{
+        rank, name:(english?str:local)(person), value:String(points),
+        ...formulaMedia(season, str((item.Constructor ?? item.Constructors?.[0])?.constructorId), str(item.Driver?.driverId)),
+        secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
+      }] : [];
+    }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
+    if(entries.length) return {title,metric:'النقاط',source:'Jolpica F1',season:String(season),entries};
+  } catch {
+    if(signal?.aborted) throw signal.reason;
+  }
+  const url='https://www.formula1.com/en/results/'+season+'/'+(drivers?'drivers':'team');
+  const response=await fetch(url,{signal,next:{revalidate:1800},headers:{Accept:'text/html'}});
+  if(!response.ok) throw Error('Formula 1 standings unavailable');
+  const entries=officialFormulaRows(await response.text(),season,drivers).map(row=>({
+    ...row,name:english?row.name:local(row.name),secondary:english?row.secondary:local(row.secondary),
+  }));
+  return {title,metric:'النقاط',source:'Formula 1',season:String(season),entries};
 }
 async function espn(code: string): Promise<RankResult> {
   const [sport,league,title] = leagues[code];
@@ -93,9 +113,9 @@ async function espn(code: string): Promise<RankResult> {
     const rank=numeric(rankStat?.value)||numeric(entry?.seed)||collected.indexOf(entry)+1;
     const name=local(team.displayName || team.name);
     const value=wins?.displayValue != null && losses?.displayValue != null ? String(wins.displayValue)+' - '+String(losses.displayValue) :
-      str(pct?.displayValue) || '';
+      str(stat(['overall'])?.displayValue) || str(pct?.displayValue) || '';
     if(!name || !value) return [];
-    return [{rank,name,value,secondary:str(team.abbreviation),logo:validImage(team.logos?.[0]?.href)}];
+    return [{rank,name,value,secondary:str(team.abbreviation),logo:validImage(team.logo) ?? (Array.isArray(team.logos) ? team.logos.map((l:any)=>validImage(l?.href)).find(Boolean) : undefined)}];
   });
   return {title,metric:'فوز - خسارة',source:'ESPN',entries};
 }
