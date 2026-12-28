@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { fetchLeaderProvider } from '../../../lib/leader-provider-backoff';
 
 // FotMob's public web endpoints are unofficial and can change or block server traffic.
 // Never present partial/mismatched-season numbers as verified statistics.
@@ -18,7 +19,7 @@ const fotmobBase = 'https://www.fotmob.com/api/data/';
 async function fotmobJson(endpoint: string, params: Record<string,string>): Promise<AnyRecord> {
   const url = new URL(fotmobBase + endpoint);
   Object.entries(params).forEach(([key, val]) => url.searchParams.set(key, val));
-  const response = await fetch(url, {
+  const response = await fetchLeaderProvider(url, {
     headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; AiFBall/1.0)' },
     next: { revalidate: 1800 },
     signal: AbortSignal.timeout(8500),
@@ -107,7 +108,7 @@ async function apiFootballLeaders(league: string, kind: 'goals'|'assists', seaso
   const url = new URL((direct ? 'https://v3.football.api-sports.io/players/' : 'https://api-football-v1.p.rapidapi.com/v3/players/') + (kind === 'goals' ? 'topscorers':'topassists'));
   url.searchParams.set('league', String(leagueId));
   url.searchParams.set('season',String(season));
-  const response=await fetch(url,{
+  const response=await fetchLeaderProvider(url,{
     headers: direct ? {'x-apisports-key':direct} : {'x-rapidapi-key':rapid!, 'x-rapidapi-host':'api-football-v1.p.rapidapi.com'},
     next:{revalidate:3600},signal:AbortSignal.timeout(7500)
   });
@@ -135,7 +136,24 @@ function normalizeApiFootball(items: unknown[], kind:'goals'|'assists',leagueId:
   }
   return output.sort((a,b)=>b.value-a.value).slice(0,20);
 }
+const pending = new Map<string, Promise<Response>>();
+
 export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const league = params.get('league') || 'ksa.1';
+  const kind = params.get('kind');
+  if (!Object.prototype.hasOwnProperty.call(fotmobIds, league) || (kind !== 'goals' && kind !== 'assists')) {
+    return NextResponse.json({error:'Unsupported competition',players:[]},{status:400});
+  }
+  const key = league + ':' + kind;
+  const existing = pending.get(key);
+  if (existing) return (await existing).clone();
+  const task = loadLeaders(request).finally(() => pending.delete(key));
+  pending.set(key, task);
+  return (await task).clone();
+}
+
+async function loadLeaders(request: Request) {
   const params=new URL(request.url).searchParams;
   const league=params.get('league')||'ksa.1';
   const kind=params.get('kind');
@@ -151,5 +169,5 @@ export async function GET(request: Request) {
     const players=await apiFootballLeaders(league,kind,season);
     if(players.length) return NextResponse.json({players,source:'API-Football',season,league,kind} satisfies LeaderResponse);
   }catch(err){console.warn('[Leaders] API-Football fallback failed',{league,kind,reason:err instanceof Error?err.message:'unknown'});}
-  return NextResponse.json({error:'Verified season leaders unavailable',players:[],code:'SOURCES_UNAVAILABLE'},{status:503});
+  return NextResponse.json({error:'Verified season leaders unavailable',players:[],code:'SOURCES_UNAVAILABLE'},{status:503,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
 }
