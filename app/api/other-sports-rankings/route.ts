@@ -1,3 +1,4 @@
+import { officialFormulaRows } from '../../../lib/official-formula-standings';
 import { formulaMedia } from '../../../lib/sports-media';
 import { NextResponse } from 'next/server';
 
@@ -58,20 +59,36 @@ async function tennis(code: string, english:boolean, signal?:AbortSignal): Promi
 async function f1(code: string, english:boolean, signal?:AbortSignal): Promise<RankResult> {
   const kind = code === 'F1_DRIVERS' ? 'driverstandings' : 'constructorstandings';
   const season = new Date().getUTCFullYear();
-  const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100',signal);
-  const lists: any[] = payload?.MRData?.StandingsTable?.StandingsLists || [];
-  if (String(lists[0]?.season)!==String(season)) throw Error('Season mismatch');
-  const standings: any[] = lists[0]?.[kind === 'driverstandings' ? 'DriverStandings' : 'ConstructorStandings'] || [];
-  const entries = standings.flatMap(item => {
-    const rank=numeric(item.position), points=numeric(item.points);
-    const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
-    return rank && points !== null && str(person) ? [{
-      rank, name:(english?str:local)(person), value:String(points),
-      ...formulaMedia(season, str((item.Constructor ?? item.Constructors?.[0])?.constructorId), str(item.Driver?.driverId)),
-      secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
-    }] : [];
-  }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
-  return {title:code==='F1_DRIVERS'?'ترتيب سائقي الفورمولا 1':'ترتيب فرق الفورمولا 1',metric:'النقاط',source:'Jolpica F1',season:String(season),entries};
+  const title=code==='F1_DRIVERS'?'ترتيب سائقي الفورمولا 1':'ترتيب فرق الفورمولا 1';
+  const drivers=kind==='driverstandings';
+  // Reserve some of the request deadline for the official table if Jolpica
+  // is down, returns a different edition, or sends an empty leaderboard.
+  try {
+    const deadline=AbortSignal.timeout(4200);
+    const payload = await json('https://api.jolpi.ca/ergast/f1/'+season+'/'+kind+'/?format=json&limit=100',signal ? AbortSignal.any([signal,deadline]) : deadline);
+    const lists: any[] = payload?.MRData?.StandingsTable?.StandingsLists || [];
+    if (String(lists[0]?.season)!==String(season)) throw Error('Season mismatch');
+    const standings: any[] = lists[0]?.[kind === 'driverstandings' ? 'DriverStandings' : 'ConstructorStandings'] || [];
+    const entries = standings.flatMap(item => {
+      const rank=numeric(item.position), points=numeric(item.points);
+      const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
+      return rank && points !== null && str(person) ? [{
+        rank, name:(english?str:local)(person), value:String(points),
+        ...formulaMedia(season, str((item.Constructor ?? item.Constructors?.[0])?.constructorId), str(item.Driver?.driverId)),
+        secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
+      }] : [];
+    }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
+    if(entries.length) return {title,metric:'النقاط',source:'Jolpica F1',season:String(season),entries};
+  } catch {
+    if(signal?.aborted) throw signal.reason;
+  }
+  const url='https://www.formula1.com/en/results/'+season+'/'+(drivers?'drivers':'team');
+  const response=await fetch(url,{signal,next:{revalidate:1800},headers:{Accept:'text/html'}});
+  if(!response.ok) throw Error('Formula 1 standings unavailable');
+  const entries=officialFormulaRows(await response.text(),season,drivers).map(row=>({
+    ...row,name:english?row.name:local(row.name),secondary:english?row.secondary:local(row.secondary),
+  }));
+  return {title,metric:'النقاط',source:'Formula 1',season:String(season),entries};
 }
 async function espn(code: string): Promise<RankResult> {
   const [sport,league,title] = leagues[code];

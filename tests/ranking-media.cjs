@@ -62,3 +62,20 @@ test('new football portraits require a unique name and club, never change totals
   assert.equal(attachPortraits(list,[...stats,{...stats[0],ParticiantId:88}])[0].photo,null);
   assert.equal(attachPortraits([player,player],stats)[0].photo,null);
 });
+
+test('F1 upstream failure falls back to verified standings, not a partial table or a stale season',async()=>{
+  const row=n=>`<tr><td>${n}</td><td><a href="/en/results/2026/team/team-${n}"><img src="https://media.formula1.com/image/upload/v1/common/f1/2026/team/2026teamlogowhite.webp">Team ${n}</a></td><td>${9-n}</td></tr>`;
+  const table='<h1>2026 Teams&#x27; Standings</h1><table>'+[1,2,3,4,5].map(row).join('')+'</table>';
+  const ld=load({'next/server':{NextResponse:Response}},{Date:date, fetch:async url=>
+    String(url).startsWith('https://www.formula1.com/en/results/2026/team')?new Response(table):new Response('',{status:502})});
+  const get=ld('app/api/other-sports-rankings/route.ts').GET;
+  const result=await (await get(new Request('https://test.invalid/?code=F1_TEAMS&lang=en'))).json();
+  assert.equal(result.source,'Formula 1');
+  assert.equal(result.entries.length,5);
+  assert.equal(result.entries[0].name,'Team 1');
+  assert.match(result.entries[0].logo,/logowhite\.webp$/);
+  const {officialFormulaRows}=ld('lib/official-formula-standings.ts');
+  assert.equal(officialFormulaRows(table,2027,false).length,0);
+  assert.equal(officialFormulaRows(table.replace(row(2),''),2026,false).length,0);
+  assert.equal(officialFormulaRows(table.replace('media.formula1.com','malicious.invalid'),2026,false)[0].logo,undefined);
+});
