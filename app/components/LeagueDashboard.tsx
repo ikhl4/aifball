@@ -2,7 +2,7 @@
 import { footballDisplayName } from '../../lib/match-display-ar';
 
 import FootballTeamBadge from './FootballTeamBadge';
-import { officialClubBadge } from '../../lib/official-club-badges';
+import { officialClubBadge, standingsBadge } from '../../lib/official-club-badges';
 
 import AppIcon from './AppIcon';
 import { COMPETITIONS } from '../../lib/competitions';
@@ -545,15 +545,38 @@ function formatSeason(
   return `${start}–${end}`;
 }
 
+function StandingBadge({ name, logo }: { name: string; logo: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!logo || failed) {
+    return (
+      <span aria-hidden="true" className="w-7 h-7 rounded-full bg-emerald-600/15 border border-emerald-500/20 flex items-center justify-center text-[11px] text-emerald-400 flex-shrink-0">
+        {name.charAt(0)}
+      </span>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={logo}
+      alt=""
+      loading="lazy"
+      className="w-6 h-6 sm:w-8 sm:h-8 object-contain flex-shrink-0"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function displayTeamName(
   team: StandingTeam,
   leagueCode: string,
-  lang: ChatLanguage
+  lang: ChatLanguage,
+  source: string | null
 ): string {
   if (lang === 'en') return team.name;
 
   if (
-    leagueCode === 'ksa.1' &&
+    (leagueCode === 'ksa.1' || source === 'ESPN') &&
     SAUDI_TEAMS[team.id]
   ) {
     return SAUDI_TEAMS[team.id];
@@ -1122,8 +1145,10 @@ export default function LeagueDashboard({
                   const teamName = displayTeamName(
                     team,
                     leagueCode,
-                    lang
+                    lang,
+                    result?.source ?? null
                   );
+                  const badge = standingsBadge(result?.source ?? null, team.id) ?? team.logo;
 
                   const zoneStripe = zoneBorder(
                     team.zone
@@ -1159,22 +1184,8 @@ export default function LeagueDashboard({
                         <div className="flex items-center gap-2 min-w-0">
                           {officialClubBadge(teamName) ? (
                             <FootballTeamBadge name={teamName} size={32} />
-                          ) : team.logo ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={team.logo}
-                              alt=""
-                              loading="lazy"
-                              className="w-5 h-5 sm:w-8 sm:h-8 object-contain flex-shrink-0"
-                              onError={(event) => {
-                                event.currentTarget.style.display =
-                                  'none';
-                              }}
-                            />
                           ) : (
-                            <div className="w-7 h-7 rounded-full bg-emerald-600/15 border border-emerald-500/20 flex items-center justify-center text-[11px] text-emerald-400 flex-shrink-0">
-                              {teamName.charAt(0)}
-                            </div>
+                            <StandingBadge key={badge} name={teamName} logo={badge} />
                           )}
 
                           <span
