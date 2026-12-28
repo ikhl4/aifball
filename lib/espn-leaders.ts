@@ -1,3 +1,5 @@
+import { footballPortrait } from './football-photo-ids';
+import { espnClubId, espnSoccerBadge } from './sports-media';
 import { fetchLeaderProvider } from './leader-provider-backoff';
 
 type Row = Record<string, unknown>;
@@ -39,7 +41,8 @@ function readTable(stats: Row, league: string, kind: 'goals' | 'assists'): Leade
     seen.add(id);
     // ESPN abbreviates the Saudi side; keep the alias scoped to this league.
     const clubName = league === 'ksa.1' && team === 'Al Ahli' ? 'Al Ahli Saudi' : team;
-    players.push({ id, name, team: clubName, value, photo: null, logo: null });
+    const logo = espnSoccerBadge(espnClubId(record(row[club]).href)) ?? null;
+    players.push({ id, name, team: clubName, value, photo: footballPortrait(id), logo });
   }
   return players[0]?.value ? players : [];
 }

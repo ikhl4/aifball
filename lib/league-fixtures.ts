@@ -32,8 +32,10 @@ export function nextGame(games:Fixture[], now:number) {
     games.find(g=> (g.state==='pre'||g.state==='tbd') && g.time>=now) ||
     games.filter(g=>g.time<now&&g.state!=='cancelled'&&g.state!=='postponed').slice(-1)[0] || games[0];
 }
-function team(t:any, fot=false):Side {
-  const logo = fot && Number(t?.id)>0 ? 'https://images.fotmob.com/image_resources/logo/teamlogo/'+Number(t.id)+'.png' : t?.logo;
+function team(t:any, fot=false, espn=false):Side {
+  const logo = fot && Number(t?.id)>0 ? 'https://images.fotmob.com/image_resources/logo/teamlogo/'+Number(t.id)+'.png' :
+    t?.logo || t?.logos?.find?.((v:any)=>typeof v?.href==='string' && v.href.startsWith('https://'))?.href ||
+    (espn && /^[1-9]\d{0,8}$/.test(String(t?.id)) ? 'https://a.espncdn.com/i/teamlogos/soccer/500/'+t.id+'.png' : '');
   return {name:String(t?.displayName||t?.name||'').trim(),logo:typeof logo==='string'&&logo.startsWith('https://')?logo:''};
 }
 const goals=(a:unknown,b:unknown)=>[a,b].every(x=>typeof x==='number'||typeof x==='string'?/^\d+$/.test(String(x)):false)?a+' - '+b:null;
@@ -59,7 +61,7 @@ export function normalize(rows:any[],source:string,season:number,league=""):Fixt
       const c=e.competitions?.[0], sides=c?.competitors;
       if(!Array.isArray(sides)) continue;
       const h=sides.find(x=>x.homeAway==='home'),a=sides.find(x=>x.homeAway==='away');
-      home=team(h?.team);away=team(a?.team);id=e.id;date=e.date;
+      home=team(h?.team,false,true);away=team(a?.team,false,true);id=e.id;date=e.date;
       round=roundNumber(e.week?.number)??roundNumber(c.round?.number)??roundNumber(e.round?.number);
       const s=e.status?.type||c.status?.type||{};
       status=/POSTPON|SUSPEND|DELAY/.test(s.name)?'PST':/CANCEL|ABANDON/.test(s.name)?'CANC':s.completed?'FT':s.state==='in'?'LIVE':c.timeValid===false?'TBD':'NS';

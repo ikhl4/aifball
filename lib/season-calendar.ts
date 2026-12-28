@@ -6,6 +6,9 @@
 // SPL matchweeks 17–21 and rescheduled kickoffs:
 // https://images.spl.com.sa/image/private/fl_attachment/prd/m54jmnwpd2embhoz8bvb.pdf
 // https://images.spl.com.sa/image/private/fl_attachment/prd/vlgfrdr1pjmfzlpo3ezi.pdf
+// ESPN club IDs by competition and exact snapshot name, not row position.
+// The fixtures endpoint may serve the calendar without calling a live score feed.
+import badgeIds from './fixture-clubs-2026.json';
 import sa from './fixtures-2026/ksa.1.json';
 import en from './fixtures-2026/eng.1.json';
 import es from './fixtures-2026/esp.1.json';
@@ -66,7 +69,14 @@ export async function calendar(league:string,season:number):Promise<Schedule|und
         updated.set(x.team1+'|'+x.team2,x);
     }
   }catch{/* Keep the dated calendar when the remote feed is unavailable. */}
-  const side=(i:number)=>({name:names[i],arabic:ar[i],logo:''});
+  const ids: Record<string,number> = badgeIds[league as keyof typeof badgeIds] ?? {};
+  const side=(i:number)=>{
+    const id=ids[names[i]];
+    const logo=Number.isSafeInteger(id)&&id>0?'https://a.espncdn.com/i/teamlogos/soccer/500/'+id+'.png':'';
+    // ESPN lists Al-Jabalain but has no image for this ID.
+    const alternate = id===22024 ? 'https://images.fotmob.com/image_resources/logo/teamlogo/1115133.png' : '';
+    return {name:names[i],arabic:ar[i],logo:alternate || logo};
+  };
   const games:Fixture[]=rows.map(([round,day,kickoff,h,a,ft])=>{
     const home=side(+h), away=side(+a);
     const update=updated.get(home.name+'|'+away.name);

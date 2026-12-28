@@ -79,3 +79,22 @@ test('403 from ESPN, no data from FotMob: still use the existing API-Football fa
   assert.equal(result.source,'API-Football');assert.equal(result.players[0].value,3);
   assert.deepEqual(hosts,['www.espn.com','www.fotmob.com','api-football-v1.p.rapidapi.com']);
 });
+
+test('scorers and providers keep club IDs distinct from athlete IDs on both boards',()=>{
+  const data=season();
+  for(const rows of data.tableRows){
+    rows[0][1]={uid:'s:600~a:253989',name:'Erling Haaland'};
+    rows[0][2]={name:'Manchester City',href:'https://www.espn.com/soccer/club/_/id/382/manchester-city'};
+    // A matching name alone is not a cross-provider identity.
+    rows[1][1]={uid:'s:600~a:99999999',name:'Erling Haaland'};
+    rows[1][2]={name:'City',href:'https://invalid.example/soccer/club/_/id/382/'};
+  }
+  const parsed=parseEspnLeaders(html(data),'eng.1',2026);
+  for(const [first,other] of [parsed.goals,parsed.assists]){
+    assert.match(first.photo,/\/playerimages\/737066\.png$/);
+    assert.match(first.logo,/\/soccer\/500\/382\.png$/);
+    assert.equal(other.photo,null);
+    assert.equal(other.logo,null);
+    assert.equal(first.id,253989);
+  }
+});

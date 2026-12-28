@@ -1,8 +1,9 @@
 'use client';
+import RankingMedia from './RankingMedia';
 import { useEffect, useState } from 'react';
 import type { AppLanguage } from '../../lib/app-language';
 
-type Entry = {rank:number; name:string; value:string; secondary?:string; logo?:string};
+type Entry = {rank:number; name:string; value:string; secondary?:string; photo?:string; logo?:string};
 type Ranking = {title:string; metric:string; source:string; season?:string; entries:Entry[]};
 const categories = [
   {id:'tennis', ar:'🎾 التنس', en:'🎾 Tennis', options:[['ATP','تصنيف الرجال ATP','ATP men'],['WTA','تصنيف السيدات WTA','WTA women']]},
@@ -60,7 +61,7 @@ export default function OtherSportsRankings({language='ar'}:{language?:AppLangua
         </div>
         {(full?ranking.entries:ranking.entries.slice(0,10)).map(item=><div key={item.rank+'-'+item.name} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 border-t border-emerald-700/15 px-2 py-2 text-xs sm:text-sm">
           <bdi className="font-bold text-emerald-500">{item.rank}</bdi>
-          <div className="flex min-w-0 items-center gap-2">{item.logo&&<img alt="" src={item.logo} className="h-5 w-5 shrink-0 object-contain"/>}
+          <div className="flex min-w-0 items-center gap-2"><RankingMedia key={[code,item.logo,item.photo].join(':')} name={item.name} photo={item.photo} logo={item.logo} driver={code==='F1_DRIVERS'}/>
             <span className="min-w-0"><span dir="auto" className="block truncate font-semibold">{item.name}</span>{item.secondary&&<span dir="auto" className="block truncate text-[11px] opacity-60">{item.secondary}</span>}</span>
           </div>
           <bdi dir="ltr" className="whitespace-nowrap font-bold tabular-nums">{item.value}</bdi>

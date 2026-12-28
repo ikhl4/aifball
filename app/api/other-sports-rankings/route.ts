@@ -1,6 +1,7 @@
+import { formulaMedia } from '../../../lib/sports-media';
 import { NextResponse } from 'next/server';
 
-type Entry = { rank: number; name: string; value: string; secondary?: string; logo?: string };
+type Entry = { rank: number; name: string; value: string; secondary?: string; photo?: string; logo?: string };
 type RankResult = { title: string; metric: string; source: string; entries: Entry[]; season?: string };
 const leagues: Record<string, [string, string, string]> = {
   NBA: ['basketball','nba','ترتيب دوري كرة السلة NBA'],
@@ -49,7 +50,8 @@ async function tennis(code: string, english:boolean, signal?:AbortSignal): Promi
     const rank = numeric(item.current);
     const name = (english?str:local)(item?.athlete?.displayName);
     const pts = numeric(item.points);
-    return rank && name && pts !== null ? [{rank, name, value: String(pts), secondary: str(item?.athlete?.citizenshipCountry), logo: validImage(item?.athlete?.flag)}] : [];
+    return rank && name && pts !== null ? [{rank, name, value: String(pts), secondary: str(item?.athlete?.citizenshipCountry), photo: validImage(item.athlete?.headshot?.href) ?? validImage(item.athlete?.headshot),
+      logo: validImage(item.athlete?.flag?.href) ?? validImage(item.athlete?.flag)}] : [];
   }).sort((a: Entry,b: Entry) => a.rank-b.rank).slice(0,100);
   return { title:code==='ATP'?'التصنيف العالمي للتنس – رجال':'التصنيف العالمي للتنس – سيدات',metric:'النقاط',source:'ESPN (ATP/WTA)',entries };
 }
@@ -65,6 +67,7 @@ async function f1(code: string, english:boolean, signal?:AbortSignal): Promise<R
     const person = item.Driver ? [item.Driver.givenName,item.Driver.familyName].filter(Boolean).join(' ') : item.Constructor?.name;
     return rank && points !== null && str(person) ? [{
       rank, name:(english?str:local)(person), value:String(points),
+      ...formulaMedia(season, str((item.Constructor ?? item.Constructors?.[0])?.constructorId), str(item.Driver?.driverId)),
       secondary:kind==='driverstandings' ? local(item.Constructors?.[0]?.name) : String(item.wins ?? ''),
     }] : [];
   }).sort((a: Entry,b: Entry)=>a.rank-b.rank);
@@ -93,9 +96,9 @@ async function espn(code: string): Promise<RankResult> {
     const rank=numeric(rankStat?.value)||numeric(entry?.seed)||collected.indexOf(entry)+1;
     const name=local(team.displayName || team.name);
     const value=wins?.displayValue != null && losses?.displayValue != null ? String(wins.displayValue)+' - '+String(losses.displayValue) :
-      str(pct?.displayValue) || '';
+      str(stat(['overall'])?.displayValue) || str(pct?.displayValue) || '';
     if(!name || !value) return [];
-    return [{rank,name,value,secondary:str(team.abbreviation),logo:validImage(team.logos?.[0]?.href)}];
+    return [{rank,name,value,secondary:str(team.abbreviation),logo:validImage(team.logo) ?? (Array.isArray(team.logos) ? team.logos.map((l:any)=>validImage(l?.href)).find(Boolean) : undefined)}];
   });
   return {title,metric:'فوز - خسارة',source:'ESPN',entries};
 }
