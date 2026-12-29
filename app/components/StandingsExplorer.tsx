@@ -12,7 +12,8 @@ import LeagueDashboard from './LeagueDashboard';
 import OtherSportsRankings from './OtherSportsRankings';
 import { footballNameInArabic } from '../../lib/football-names-ar';
 
-const options = Object.entries(COMPETITIONS);
+const featured = ['ksa.1', 'ksa.2', 'eng.1', 'esp.1', 'ita.1', 'fra.1', 'ger.1'];
+const remaining = Object.entries(COMPETITIONS).filter(([code]) => !featured.includes(code));
 const sections = [
   ['senior','السعودية · الفريق الأول','Saudi Arabia · Men'],
   ['women','السعودية · السيدات','Saudi Arabia · Women'],
@@ -76,9 +77,12 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
         {t('اختر البطولة', 'Choose a competition')}
         <select value={league} onChange={event => {setLeague(event.target.value); if((tab==='fixtures'&&!hasMatches(event.target.value)) || (COMPETITIONS[event.target.value]?.saffId && tab!=='fixtures'))setTab('standings')}}
           className={`mt-1 block w-full p-2 sm:p-3 rounded-xl border ${isDark ? 'bg-[#1a1c1e] text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'}`}>
+          <optgroup label={t('الدوريات الرئيسية', 'Featured leagues')}>
+            {featured.map(code => <option key={code} value={code}>{COMPETITIONS[code][language]}</option>)}
+          </optgroup>
           {sections.map(([section,ar,en]) => (
             <optgroup key={section} label={t(ar,en)}>
-              {options.filter(([, competition]) => (competition.saudiSection ?? competition.kind) === section).map(([code, competition]) => (
+              {remaining.filter(([, competition]) => (competition.saudiSection ?? competition.kind) === section).map(([code, competition]) => (
                 <option key={code} value={code}>{competition[language]}</option>
               ))}
             </optgroup>
