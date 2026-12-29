@@ -16,6 +16,7 @@ export const appleCompetitionNames: Record<string, string> = {
   UEFA_CHM: 'دوري أبطال أوروبا', UEFA_EU: 'الدوري الأوروبي', UECL: 'دوري المؤتمر',
   MLS: 'الدوري الأمريكي', NBA: 'الدوري الأمريكي للمحترفين', WNBA: 'الدوري الأمريكي للسيدات',
   CBK_NCAA_TOUR: 'الجامعات الأمريكية للرجال', WCBK_NCAA_TOUR: 'الجامعات الأمريكية للسيدات',
+  SIX_KINGS: 'بطولة الملوك الستة',
   ATP: 'جولة محترفي التنس', WTA: 'جولة محترفات التنس',
   NFL: 'الدوري الأمريكي للمحترفين', CFB: 'دوري الجامعات الأمريكية',
   MLB: 'دوري البيسبول الرئيسي', NHL: 'دوري الهوكي الوطني',
@@ -40,6 +41,7 @@ export type AppleSide = {
 };
 
 export type AppleMatch = {
+  source?: string;
   id: string; name: string; englishName?: string; competition: string; start: string; timeTbd: boolean;
   status: AppleStatus; statusLabel?: string; period?: { type: string; index: number };
   clock?: string; venue?: string; englishVenue?: string; sides: AppleSide[];

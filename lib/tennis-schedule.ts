@@ -1,3 +1,4 @@
+import { exhibitionMatches } from './tennis-exhibitions';
 import { appleSchedule } from './apple-sports';
 import { appleCompetitionNames, appleCompetitions, type AppleMatch, type AppleSchedule, type AppleSide } from './apple-sports-types';
 
@@ -108,7 +109,8 @@ async function latest(tour: Tour, date: string) {
 
 export async function tennisSchedule(offset: number | 'recent', english: boolean): Promise<AppleSchedule> {
   const recent = offset === 'recent';
-  const now = Date.now() + (recent ? 0 : offset * dayMs);
+  const current = Date.now();
+  const now = current + (recent ? 0 : offset * dayMs);
   const date = day(now);
   const primary = recent ? null : await appleSchedule('tennis', offset, english).catch(() => null);
   const matches = new Map<string, AppleMatch>();
@@ -132,6 +134,20 @@ export async function tennisSchedule(offset: number | 'recent', english: boolean
     for (const match of result?.rows ?? []) if (!matches.has(match.id)) matches.set(match.id, match);
     if (!result || result.incomplete) failed.push(appleCompetitionNames[tour]);
   });
-  if (schedules.every(result => !result)) throw Error('Tennis unavailable');
+  // Independently include exhibitions even when both tours returned other matches.
+  for (const row of exhibitionMatches(date, recent, current)) {
+    const samePair = [...matches.values()].find(match => day(Date.parse(match.start)) === day(Date.parse(row.start))
+      && row.sides.every(player => match.sides.some(side =>
+        side.name === player.name || (side.englishName || side.name) === player.englishName)));
+    if (samePair) {
+      matches.delete(samePair.id);
+      if (samePair.status === 'final' || (samePair.status === 'live' && row.status !== 'final')) {
+        matches.set(samePair.id, { ...samePair, competition: row.competition });
+        continue;
+      }
+    }
+    matches.set(row.id, row);
+  }
+  if (!matches.size && schedules.every(result => !result)) throw Error('Tennis unavailable');
   return { matches: [...matches.values()].sort((a, b) => (recent ? -1 : 1) * a.start.localeCompare(b.start)), failed };
 }

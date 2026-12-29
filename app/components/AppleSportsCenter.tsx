@@ -26,7 +26,7 @@ const statNames: Record<string, string> = {
 };
 const englishCompetitions: Record<string, string> = {
   NBA: 'NBA', WNBA: 'WNBA', CBK_NCAA_TOUR: 'Men’s college basketball', WCBK_NCAA_TOUR: 'Women’s college basketball',
-  ATP: 'ATP Tour', WTA: 'WTA Tour', NFL: 'NFL', CFB: 'College football', MLB: 'Major League Baseball',
+  SIX_KINGS: 'Six Kings Slam', ATP: 'ATP Tour', WTA: 'WTA Tour', NFL: 'NFL', CFB: 'College football', MLB: 'Major League Baseball',
   NHL: 'National Hockey League', FORMULA1: 'Formula 1', NASCAR: 'NASCAR', PGA: 'PGA Tour', LPGA: 'LPGA Tour', UFC: 'UFC',
 };
 const englishStatus = { live: 'Live', final: 'Finished', scheduled: 'Upcoming', other: 'Status unavailable' };
@@ -183,6 +183,8 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
         <span>{t('البطولة', 'Competition')}</span>
         <select value={competition} onChange={event => { setCompetition(event.target.value); setSelected(undefined); }} className={`rounded-xl px-3 py-2 ${surface} ${border}`}>
           <option value="all">{t('كل البطولات', 'All competitions')}</option>
+          {sport === 'tennis' && (competition === 'SIX_KINGS' || schedule?.matches.some(match => match.competition === 'SIX_KINGS')) &&
+            <option value="SIX_KINGS">{competitionName(language, 'SIX_KINGS')}</option>}
           {appleCompetitions[sport].map(code => <option key={code} value={code}>{competitionName(language, code)}</option>)}
         </select>
       </label>
@@ -191,9 +193,16 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
           {failed && <p role="status">{schedule ? t('تعذّر التحديث. تظهر آخر بيانات وصلت.', 'Could not refresh scores. Showing the last available data.') : t('تعذّر جلب النتائج الآن.', 'Scores are temporarily unavailable.')}</p>}
           {!!schedule?.failed.length && (sport !== 'tennis' || unavailable) && <p role="status" className="text-sm opacity-80">{sport === 'tennis' ? t('تغطية التنس غير مكتملة حاليًا.', 'Tennis coverage is currently incomplete.') : t('تعذّر تحميل بعض البطولات.', 'Some competitions could not be loaded.')}</p>}
           {!schedule && !failed && <p role="status">{t('جارٍ جلب المباريات…', 'Loading matches…')}</p>}
+          {sport === 'tennis' && !liveOnly && !matches.length && schedule && !unavailable &&
+            schedule.matches.some(match => match.competition !== competition) && competition !== 'all' && (
+              <button type="button" className={button(false)} onClick={() => { setCompetition('all'); setSelected(undefined); }}>
+                {t('عرض مباريات كل البطولات', 'Show matches in all competitions')}
+              </button>
+            )}
           {schedule && !matches.length && sport === 'tennis' && !unavailable && (
             <p role="status" className="text-sm">{liveOnly ? t('لا توجد مباريات تنس مباشرة الآن.', 'No tennis matches are live now.') :
               date === 'recent' ? t('لا توجد نتائج مكتملة متاحة لهذا الاختيار.', 'No completed results available for this selection.') :
+              competition !== 'all' ? t('لا توجد مباريات مدرجة لهذه البطولة في هذا اليوم.', 'No matches listed for this competition on this day.') :
               t('لا توجد مباريات تنس مدرجة لهذا اليوم. جرّب «آخر النتائج».', 'No tennis matches listed for this day. Try Latest results.')}</p>
           )}
           {schedule && sport !== 'tennis' && !matches.length && <p role="status">{liveOnly ? t('ما ظهر لقاء جارٍ في البيانات المتاحة.', 'No live events in the available data.') : t('لا توجد مباريات لهذه الفترة في البيانات المتاحة.', 'No events for this period in the available data.')}</p>}
@@ -203,7 +212,8 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
                 <span className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-80">
                   <span>{competitionName(language, match.competition)}{date === 'recent' && ' · ' + dayFormat.format(new Date(match.start))}</span>
                   <span className={match.status === 'live' ? 'font-bold text-emerald-600' : ''}>
-                    {language === 'ar' ? match.statusLabel ?? statusNames[match.status] : englishStatus[match.status]}
+                    {match.source && match.status === 'other' ? t('بانتظار تحديث النتيجة', 'Awaiting score update') :
+                      language === 'ar' ? match.statusLabel ?? statusNames[match.status] : englishStatus[match.status]}
                     {match.status === 'scheduled' && ` · ${match.timeTbd ? t('الوقت غير محدد', 'Time to be confirmed') : timeFormat.format(new Date(match.start))}`}
                     {match.status === 'live' && match.period && ` · ${language === 'en' ? match.period.type : ({ Quarter: 'الربع', Set: 'المجموعة', Half: 'الشوط', Period: 'الفترة', Inning: 'الشوط', Round: 'الجولة' } as Record<string, string>)[match.period.type] ?? 'الفترة'} ${match.period.index}`}
                     {match.status === 'live' && match.clock && <> · <bdi>{match.clock}</bdi></>}
@@ -214,10 +224,13 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
                 </span>}
                 <MatchScore match={match} language={language} />
               </button>
-              {selected === match.id && (match.id.startsWith('espn-tennis-') ? (
+              {selected === match.id && (match.source || match.id.startsWith('espn-tennis-') ? (
                 <div className="space-y-1 border-t border-emerald-700/20 px-4 py-3 text-sm">
-                  {match.venue && <p dir="auto">{match.venue}</p>}
-                  <p>{dayFormat.format(new Date(match.start))}{!match.timeTbd && ' · ' + timeFormat.format(new Date(match.start))} · ESPN</p>
+                  {match.venue && <p dir="auto">{language === "en" ? match.englishVenue || match.venue : match.venue}</p>}
+                  <p>{dayFormat.format(new Date(match.start))}{!match.timeTbd && ' · ' + timeFormat.format(new Date(match.start))}{!match.source && ' · ESPN'}</p>
+                  {match.source && <a href={match.source} target="_blank" rel="noopener noreferrer" className="inline-block underline">
+                    {match.status === 'final' ? t('النتيجة من وكالة الأنباء السعودية', 'Result via Saudi Press Agency') : t('جدول البطولة من نتفليكس', 'Schedule via Netflix')}
+                  </a>}
                 </div>
               ) : <MatchDetails key={match.id} eventId={match.id} live={match.status === 'live'} tennis={sport === 'tennis'} language={language} />)}
             </article>
