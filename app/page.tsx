@@ -1,6 +1,8 @@
 
 'use client';
 
+import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
+
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
@@ -11,7 +13,7 @@ import { finalAnswer, finalQuestions, finalResearchQuery } from '../lib/final-re
 import { followupTopic, nextTopic, previousReferences, sportQuestions } from '../lib/ask-context';
 import { instantMath, mathTurn } from '../lib/sports-math';
 import { quickExplanation, quickContinuation, conceptQuestions, definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
-import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
+import { replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
 import { answerLocale, researchQuestion } from '../lib/club-search';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
@@ -187,12 +189,25 @@ function normalizeSeason(value?: string): string {
   return '2026';
 }
 
-function formatSeconds(sec: number): string {
-  if (sec === 0) return '0 ثانية';
-  if (sec === 1) return 'ثانية واحدة';
-  if (sec === 2) return 'ثانيتان';
-  if (sec >= 3 && sec <= 10) return `${sec} ثوانٍ`;
-  return `${sec} ثانية`;
+function ReplyClock({stage, english, writing}: {stage:ReplyPhase;english:boolean;writing:boolean}) {
+  // Isolate ticks from the message list. Recalculate elapsed time, not the
+  // number of timer ticks, when Safari wakes after suspending the tab.
+  const [begin] = useState(() => performance.now());
+  const [seconds,setSeconds] = useState(0);
+  useEffect(()=>{
+    const tick = () => setSeconds(Math.floor((performance.now()-begin)/1000));
+    const timer = window.setInterval(tick, 250);
+    document.addEventListener('visibilitychange',tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange',tick); };
+  },[begin]);
+  const label = writing ? (english ? 'Writing…' : 'أكتب الرد…')
+    : stage==='search' ? (english ? 'Searching…' : 'أبحث عن المعلومة…')
+    : stage==='read' ? (english ? 'Checking…' : 'أتحقّق من التفاصيل…')
+    : waitLabel(stage,english);
+  return <div className="ask-activity">
+    <span role="status">{label}</span>
+    <span role="timer" aria-live="off" dir="auto">{seconds}{english?' s':' ث'}</span>
+  </div>;
 }
 
 function asRecord(value: unknown): DataRecord | null {
@@ -290,7 +305,7 @@ function InlineText({ value, isDark }: { value: string; isDark: boolean }) {
           return (
             <strong
               key={index}
-              className={isDark ? 'text-emerald-400' : 'text-emerald-700'}
+              className="font-bold text-inherit"
             >
               <FadeWords text={part.slice(2, -2)}/>
             </strong>
@@ -331,9 +346,8 @@ function MarkdownTable({
   return (
     <div
       dir={lang === 'en' ? 'ltr' : 'rtl'}
-      className={`my-2 sm:my-4 w-full max-w-full overflow-x-auto rounded-xl border custom-scrollbar ${
-        isDark ? 'border-white/10' : 'border-gray-200'
-      }`}
+      className="ask-data w-full max-w-full custom-scrollbar"
+      tabIndex={0}
     >
       <StreamingFadeContext.Provider value={false}>
       <table
@@ -357,6 +371,7 @@ function MarkdownTable({
           {data.map((row, index) => (
             <tr
               key={index}
+              data-total={/^(?:الإجمالي|الاجمالي|المجموع|total)$/i.test(row[0]?.replace(/\*/g,'').trim() || '') ? '' : undefined}
               className={`${isDark ? 'odd:bg-white/[0.025] border-b border-white/5' : 'odd:bg-gray-50 border-b border-gray-100'} ${streaming ? 'aifball-stream-row' : ''}`}
             >
               {header.map((_, cellIndex) => (
@@ -490,7 +505,7 @@ function renderFormattedText(
       if (group.length >= 2 && isDivider(group[1])) {
         elements.push(
           <MarkdownTable
-            key={`table-${i}`}
+            key={`table-${i-group.length+1}`}
             lines={group}
             isDark={isDark}
             lang={defaultLanguage}
@@ -1009,6 +1024,7 @@ export default function FootPlayChat() {
   const [discoveryPage, setDiscoveryPage] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const followTail = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const sessionsRef = useRef<ChatSession[]>([]);
   const activeRequest = useRef<AbortController | null>(null);
@@ -1019,6 +1035,8 @@ export default function FootPlayChat() {
   jobOwnerRef.current = user?.id;
   const DURABLE_JOB_KEY = 'aifball-active-durable-job';
   const pollDurableJob = useCallback(async (jobId: string, sessionId: string, ownerId: string, signal: AbortSignal) => {
+    const began = performance.now();
+    let snapshot: Message[] | undefined;
     const result = await pollChatJob(jobId, { signal, onUpdate(job) {
       if (signal.aborted || jobOwnerRef.current !== ownerId) return;
       const stored = sessionsRef.current.find(item => item.id === sessionId);
@@ -1031,13 +1049,35 @@ export default function FootPlayChat() {
       const content = job.answer ? accumulated.apply({ event: 'message_replace', answer: job.answer }) : undefined;
       msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: content ||
         (job.status === 'failed' ? (savedCard ? savedCard + '\n\n' : '') + 'تعذر إكمال البحث.' : savedCard || 'جاري البحث…') };
+      if (job.status === 'completed' && content) {
+        msgs[msgs.length-1].thinkingTime=Math.floor((performance.now()-began)/1000);
+        snapshot=msgs;
+      }
       const entry = { ...stored, messages: msgs, conversationId: job.conversation_id || stored.conversationId, updatedAt: new Date().toISOString() };
       sessionsRef.current = [entry, ...sessionsRef.current.filter(item => item.id !== sessionId)];
       setSessions([...sessionsRef.current]);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionsRef.current)); } catch {}
-      if (activeRequestSession.current === sessionId) { setMessages(msgs); setConversationId(entry.conversationId); }
+      if (activeRequestSession.current === sessionId) {
+        if (!snapshot) setMessages(msgs);
+        setConversationId(entry.conversationId);
+      }
     } });
     if (signal.aborted || jobOwnerRef.current !== ownerId || activeRequest.current?.signal !== signal) return;
+    if (result==='completed' && snapshot && activeRequestSession.current===sessionId) {
+      const complete:Message[]=snapshot;
+      const last=complete[complete.length-1];
+      const target=visibleAnswer(last.content,last.userQuery);
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const started=performance.now();
+      let shown='';
+      while(!signal.aborted && activeRequest.current?.signal===signal && activeRequestSession.current===sessionId && jobOwnerRef.current===ownerId) {
+        shown=nextReplyFrame(shown,target,reduced || document.hidden || performance.now()-started>1050);
+        if(shown===target){setMessages(complete);break;}
+        setMessages([...complete.slice(0,-1),{...last,content:shown}]);
+        await new Promise<void>(resolve=>window.setTimeout(resolve,45));
+      }
+      if(signal.aborted || activeRequest.current?.signal!==signal || jobOwnerRef.current!==ownerId)return;
+    }
     if (result === 'aborted') {
       if (activeRequestSession.current === sessionId && activeRequest.current?.signal === signal) {
         activeRequestSession.current = null; setLoading(false);
@@ -1205,7 +1245,7 @@ export default function FootPlayChat() {
   }, [loading]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: loading ? 'instant' : 'smooth' });
+    if (followTail.current) messagesEndRef.current?.scrollIntoView({ behavior: loading ? 'instant' : 'smooth' });
   }, [messages, loading]);
 
   useEffect(
@@ -1402,6 +1442,7 @@ export default function FootPlayChat() {
       ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
     const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
+    followTail.current = true;
     const base = [...messages, userMsg];
 
     setInput('');
@@ -1537,31 +1578,33 @@ export default function FootPlayChat() {
     let finishPaint: (() => void) | undefined;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const ownsView = () => !controller.signal.aborted && activeRequest.current === controller && activeRequestSession.current === id;
+    let visualTarget = painted;
     const paintAnswer = (now: number) => {
       renderFrame = 0;
       if (!ownsView()) { finishPaint?.(); return; }
       const target = latest[latest.length - 1];
       // At most one React pass per two 60Hz frames for bursts, never wait
       // for a second network packet to paint the initial words.
-      if (!painted || now - lastPaint >= 28 || !target.content.startsWith(painted)) {
-        painted = nextProseFrame(painted, target.content, reduced || document.hidden);
+      if (!painted || now - lastPaint >= 39 || !visualTarget.startsWith(painted)) {
+        painted = nextReplyFrame(painted, visualTarget, reduced || document.hidden);
         if (firstDisplayMs === null && painted && painted !== lookupSeed) firstDisplayMs = performance.now() - started;
         lastPaint = now;
         setMessages(painted === target.content ? latest :
           [...base, { ...target, content: painted, thinkingTime: undefined }]);
       }
-      if (painted !== target.content) renderFrame = window.requestAnimationFrame(paintAnswer);
+      if (painted !== visualTarget) renderFrame = window.requestAnimationFrame(paintAnswer);
       else finishPaint?.();
     };
     const update = (content: string, elapsed?: number, replace = false) => {
       latest = [...base, { ...latest[latest.length - 1], content, thinkingTime: elapsed }];
-      if (replace || !content.startsWith(painted)) {
+      visualTarget = visibleAnswer(content,query,elapsed===undefined);
+      if ((replace && painted.trim()) || !visualTarget.startsWith(painted)) {
         // A correction must immediately invalidate every queued preview.
         if (renderFrame) window.cancelAnimationFrame(renderFrame);
         renderFrame = 0;
-        painted = content;
+        painted = visualTarget;
         if (ownsView()) setMessages(latest);
-      } else if (painted !== content && !renderFrame) {
+      } else if (painted !== visualTarget && !renderFrame) {
         renderFrame = window.requestAnimationFrame(paintAnswer);
       }
     };
@@ -1576,7 +1619,7 @@ export default function FootPlayChat() {
           finishPaint = undefined;
           resolve();
         };
-        const deadline = window.setTimeout(finish, 320);
+        const deadline = window.setTimeout(finish, 1150);
         finishPaint = finish;
         controller.signal.addEventListener('abort', finish, { once: true });
         document.addEventListener('visibilitychange', finish, { once: true });
@@ -1781,6 +1824,7 @@ export default function FootPlayChat() {
   };
 
   const openSession = (session: ChatSession) => {
+    followTail.current = true;
     const latest = sessionsRef.current.find(item => item.id === session.id) || session;
     const runningHere = activeRequestSession.current === session.id &&
       activeRequest.current && !activeRequest.current.signal.aborted;
@@ -1821,23 +1865,11 @@ export default function FootPlayChat() {
       lang={language}
       className={`flex flex-col h-[100dvh] relative overflow-hidden font-thmanyah transition-colors duration-300 ${
         isDarkMode
-          ? 'bg-[#022c22] text-white'
+          ? (messages.length ? 'bg-[#101b18] text-white' : 'bg-[#022c22] text-white')
           : 'bg-white text-black'
       }`}
     >
-      {messages.length > 0 ? (
-        <div aria-hidden="true" className="absolute inset-0 z-0 pointer-events-none overflow-hidden" style={{backgroundColor: isDarkMode ? '#022c22' : '#ffffff'}}>
-          <div className="absolute inset-0" style={{
-            backgroundImage: 'url("/A963E523-AC7A-40F2-9D9F-324F592CAC08.png")',
-            backgroundSize: '240px auto',
-            backgroundRepeat: 'repeat',
-            backgroundPosition: 'center top',
-            filter: isDarkMode ? 'invert(1)' : undefined,
-            mixBlendMode: isDarkMode ? 'screen' : 'multiply',
-            opacity: isDarkMode ? 0.15 : 0.32,
-          }} />
-        </div>
-      ) : (
+      {messages.length === 0 && (
       <>
       <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <svg
@@ -1858,11 +1890,50 @@ export default function FootPlayChat() {
       )}
 
       <style jsx global>{`
-        .aifball-day-reply h1, .aifball-day-reply h2, .aifball-day-reply h3,
-        .aifball-day-reply h4, .aifball-day-reply h5, .aifball-day-reply h6 {
-          color: #1D6B35 !important;
-        }
-        .aifball-day-reply p, .aifball-day-reply li { color: #000; }
+        .ask-thread { --muted: #69736e; --rule:#e5eae8; --ink:#19241f; --accent:#087554; --soft:#f1f4f3; color:var(--ink); }
+        .ask-thread.night { --muted:#abbab4; --rule:#32423d; --ink:#f0f5f3; --accent:#69dcaf; --soft:#263631; }
+        .ask-thread { max-width: 46rem; width:100%; align-self:center; padding: 6px 10px 28px; margin-inline:auto; }
+        .ask-thread .ask-turn + .ask-turn { margin-block-start:22px; }
+        .ask-thread .ask-turn[data-speaker="user"] { display:flex; justify-content:flex-start; }
+        .ask-bubble { width:fit-content; max-width:86%; border-radius:20px; border-start-start-radius:7px; background:var(--soft); padding:10px 16px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; font-size:1rem; }
+        .ask-answer { font-size:1rem; line-height:1.87; overflow-wrap:anywhere; min-width:0; }
+        .ask-answer > p { color:inherit; font-size:inherit; line-height:inherit; margin:0 0 .65em; }
+        .ask-answer > p:last-child { margin:0; }
+        .ask-answer > p strong, .ask-answer table strong { color:inherit; font-weight:700; }
+        .ask-answer > :is(h1,h2,h3,h4) { color:inherit; line-height:1.55; margin-block:1.1em .35em; font-size:1.12em; }
+        .ask-answer > :first-child { margin-block-start:0; }
+        .ask-data { overflow-x:auto; overscroll-behavior-inline:contain; margin:16px 0 20px; }
+        .ask-data table { min-width:100%; font-size:14px; line-height:1.55; font-variant-numeric:tabular-nums; }
+        .ask-data :is(td,th) { text-align:center; border-bottom:1px solid var(--rule); white-space:nowrap; padding:11px 10px; }
+        .ask-data :is(td,th):first-child { text-align:start; white-space:normal; min-width:94px; max-width:14rem; }
+        .ask-data thead tr { background:transparent; }
+        .ask-data th { color:var(--muted); font-weight:500; }
+        .ask-data tr:last-child td { border-bottom:0; }
+        .ask-data tr[data-total] { font-weight:700; color:var(--accent); background:var(--soft); }
+        .ask-activity { color:var(--muted); display:flex; gap:8px; align-items:center; font-size:13px; min-height:26px; margin-block-end:10px; }
+        .ask-activity [role=timer] { font-variant-numeric:tabular-nums; }
+        .ask-activity::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:ask-pulse 1.25s ease-in-out infinite alternate; }
+        .ask-actions { display:flex; align-items:center; gap:4px; margin:7px -5px 0; color:var(--muted); }
+        .ask-actions > button, .ask-actions summary { min-height:36px; min-width:36px; display:inline-grid; place-items:center; color:inherit; }
+        .ask-actions summary::-webkit-details-marker { display:none; }
+        .ask-actions svg { width:17px; height:17px; }
+        .ask-actions > button:hover, .ask-actions summary:hover { background:var(--soft); color:var(--accent); }
+        .ask-options { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-block:10px 2px; }
+        .ask-options::-webkit-scrollbar { display:none; }
+        .ask-options button { border:1px solid var(--rule); border-radius:18px; flex:none; padding:6px 12px; font-size:13px; max-width:90%; text-align:start; }
+        .ask-options button:hover { background:var(--soft); }
+        .ask-composer { background:white; padding:8px 14px max(10px,env(safe-area-inset-bottom)); }
+        .ask-composer.night { background:#101b18; }
+        .ask-composer > div { max-width:46rem; }
+        .ask-composer .ask-input { background:#f8faf9; border:1px solid #dce3e0; border-radius:26px; box-shadow:0 2px 9px #122c2110; align-items:center; }
+        .ask-composer.night .ask-input { background:#20302b; border-color:#344840; }
+        .ask-composer .ask-input:focus-within { border-color:#399c79; }
+        .ask-composer textarea { font-size:16px; padding-inline:3px; }
+        .ask-composer .ask-input > button:last-child { background:#087554; color:white; }
+        .ask-composer .ask-input > button:last-child:disabled { background:#bac7c1; color:white; }
+        @keyframes ask-pulse { to { opacity:.4; } }
+        @media(prefers-reduced-motion:reduce) { .ask-activity::before { animation:none; } }
+        @media(min-width:640px){ .ask-thread { padding-inline:0; } .ask-answer { font-size:17px; } }
 
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;
@@ -2145,7 +2216,10 @@ export default function FootPlayChat() {
       )}
 
       {/* المحتوى الرئيسي */}
-      <main className={`flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
+      <main onScroll={event=>{
+          const el=event.currentTarget;
+          followTail.current=el.scrollHeight-el.scrollTop-el.clientHeight<72;
+        }} className={`flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
         onTouchStart={e => { if (messages.length === 0 && !(e.target as Element).closest('[data-statistics-scroll]')) homeSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchEnd={e => {
           const start = homeSwipe.current;
@@ -2266,34 +2340,19 @@ export default function FootPlayChat() {
             <AnalyticsDashboard isDark={isDarkMode} />
           </div>
         )) : (
-          <div className="space-y-3 sm:space-y-6 pb-4">
+          <div className={`ask-thread ${isDarkMode ? 'night' : ''}`}>
             <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
-            {messages.map((msg, index) =>
-              msg.content.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
-                <div key={index} className="flex items-start gap-1.5 sm:gap-4 w-full">
-                  <div className="flex-shrink-0 mt-1 max-sm:[&>*]:!w-6 max-sm:[&>*]:!h-6" aria-hidden="true">
-                    {msg.role === 'assistant' ? (
-                      <OriginalBrandLogo size="sm" />
-                    ) : (
-                      <div className={`w-8 h-8 rounded-full border flex items-center justify-center ${
-                        isDarkMode
-                          ? 'bg-[#343638] border-white/15 text-gray-100'
-                          : 'bg-gray-200 border-gray-300 text-gray-700'
-                      }`}>
-                        <AppIcon name="user" size={17} />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col w-full min-w-0">
+            {messages.map((msg, index) => {
+              const live = loading && index === messages.length - 1 && msg.role === 'assistant';
+              const body = msg.role === 'user' ? msg.content :
+                live && msg.content==='جاري البحث…' ? '' : visibleAnswer(msg.content,msg.userQuery,live);
+              return live || body.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
+                <div key={index} className="ask-turn w-full min-w-0" data-speaker={msg.role}>
+                  <div className={msg.role==='user' ? 'ask-bubble' : 'min-w-0 w-full'}>
                     {msg.role === 'user' ? (
                       <div
                         dir={detectLanguage(msg.content) === 'en' ? 'ltr' : 'rtl'}
-                        className={`w-full rounded-xl sm:rounded-3xl border p-2 sm:p-5 text-sm sm:text-[15px] font-normal leading-relaxed break-words ${
-                          isDarkMode
-                            ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
-                            : 'bg-white border-emerald-500/70 text-black shadow-sm'
-                        }`}
+                        className="min-w-0"
                       >
                         {msg.content}
 
@@ -2312,22 +2371,10 @@ export default function FootPlayChat() {
                       </div>
                     ) : (
                       <div className="w-full">
-                        {!(loading && index === messages.length - 1) && msg.thinkingTime !== undefined &&
-                          msg.thinkingTime > 0 && (
-                            <div className="mb-3">
-                              <span
-                                className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs ${
-                                  isDarkMode
-                                    ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
-                                    : 'bg-gray-100 border-gray-200 text-gray-700'
-                                }`}
-                              >
-                                <AppIcon name="clock" size={14} className="text-emerald-500"/>
-                                {t('مدة توليد الرد', 'Reply generation time')}{' '}
-                                {language === 'en' ? msg.thinkingTime + ' s' : formatSeconds(msg.thinkingTime)}
-                              </span>
-                            </div>
-                          )}
+                        {live && !directHighlightLoading &&
+                          <ReplyClock key={currentSessionId+':'+index} stage={replyStage}
+                            english={answerLocale(msg.userQuery || '',language)==='en'}
+                            writing={Boolean(body.replace(/<[^>]*>/g,'').trim())} />}
 
                         <div
                           dir={
@@ -2335,15 +2382,11 @@ export default function FootPlayChat() {
                               ? 'ltr'
                               : 'rtl'
                           }
-                          className={`backdrop-blur-xl border rounded-xl sm:rounded-3xl p-2 sm:p-5 shadow-sm text-sm sm:text-[15px] leading-relaxed break-words ${!isDarkMode ? 'aifball-day-reply ' : ''}${
-                            isDarkMode
-                              ? 'bg-emerald-950/50 backdrop-blur-xl border-emerald-300/20 text-white'
-                              : 'bg-white border-emerald-500/70 text-black shadow-sm'
-                          }`}
+                          className="ask-answer"
                         >
                           <StreamingFadeContext.Provider value={loading && index === messages.length - 1}>
                           {renderFormattedText(
-                            msg.content,
+                            body,
                             isDarkMode,
                             sendMessage,
                             msg.userQuery,
@@ -2360,42 +2403,14 @@ export default function FootPlayChat() {
                             )}
                         </div>
 
-                        {!loading && index === messages.length - 1 && msg.content.trim() && (
-                          <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
-                            <p className="mb-2 text-sm font-bold text-emerald-500">{suggestion('أسئلة مقترحة', 'Suggested questions')}</p>
-                            <div className="flex flex-wrap gap-2">
-                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
-                                suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
-                                suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
-                                suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
-                                suggestion('ما آخر تغريدة من الحساب الرسمي للنادي عن المباراة؟', 'What did the club’s official account last post about the match?'),
-                              ] : /نادي|فريق|club|team/i.test(msg.userQuery ?? '') ? [
-                                suggestion('ما مباريات الفريق القادمة؟', 'What are the team’s next matches?'),
-                                suggestion('لخّص آخر مباراة للفريق.', 'Summarize the team’s latest match.'),
-                                suggestion('ما آخر تغريدة في حساب النادي الرسمي؟', 'What did the club’s official account last post?'),
-                              ] : [
-                                suggestion('ما أهم التفاصيل الإضافية عن هذا الموضوع؟', 'What else should I know about this?'),
-                                suggestion('هل فيه أرقام أو أمثلة موثقة توضح الإجابة؟', 'Are there verified figures or examples that illustrate this?'),
-                              ])).map(question => (
-                                <button key={question} type="button" onClick={() => void sendMessage(question)}
-                                  className="rounded-full border border-emerald-500/40 px-3 py-1.5 text-sm hover:border-emerald-500">
-                                  {question}
-                                </button>
-                              ))}
-                            </div>
-                          </section>
-                        )}
-
                         {/* أدوات الرسالة */}
                         {!(loading && index === messages.length - 1) && <div
-                          className={`flex items-center gap-1.5 mt-3 pt-3 border-t ${
-                            isDarkMode ? 'border-white/5' : 'border-gray-100'
-                          }`}
+                          className="ask-actions"
                         >
                           <button
                             type="button"
                             onClick={() =>
-                              navigator.clipboard.writeText(msg.content)
+                              navigator.clipboard.writeText(body)
                             }
                             className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-gray-400"
                             aria-label={t('نسخ النص', 'Copy text')} title={t('نسخ النص', 'Copy text')}
@@ -2408,7 +2423,7 @@ export default function FootPlayChat() {
                             onClick={() =>
                               navigator.share?.({
                                 title: t('فوتبلاي', 'AiFBall'),
-                                text: msg.content,
+                                text: body,
                                 url: window.location.href,
                               })
                             }
@@ -2418,7 +2433,7 @@ export default function FootPlayChat() {
                             <AppIcon name="share"/>
                           </button>
 
-                          <ReadAloudButton content={msg.content}/>
+                          <ReadAloudButton content={body}/>
                           <details className="relative"><summary aria-label={t('خيارات الرد الأخرى', 'More response options')} title={t('خيارات الرد الأخرى', 'More response options')} className="list-none cursor-pointer p-2 rounded-lg text-gray-400 hover:bg-emerald-500/10 [&::-webkit-details-marker]:hidden"><AppIcon name="more"/></summary><div className={`absolute z-30 bottom-full mb-2 start-0 rounded-xl border shadow-lg p-2 whitespace-nowrap ${isDarkMode?'bg-emerald-950/60 backdrop-blur-xl border-emerald-600/40':'bg-white border-gray-200'}`}>
                           <button
                             type="button"
@@ -2503,22 +2518,37 @@ export default function FootPlayChat() {
                             <AppIcon name="dislike"/>
                           </button>
                         </div>}
+                        {!loading && index === messages.length - 1 && msg.content.trim() && (
+                          <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')}>
+                            <div className="ask-options">
+                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                                suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
+                                suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
+                                suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
+                                suggestion('ما آخر تغريدة من الحساب الرسمي للنادي عن المباراة؟', 'What did the club’s official account last post about the match?'),
+                              ] : /نادي|فريق|club|team/i.test(msg.userQuery ?? '') ? [
+                                suggestion('ما مباريات الفريق القادمة؟', 'What are the team’s next matches?'),
+                                suggestion('لخّص آخر مباراة للفريق.', 'Summarize the team’s latest match.'),
+                                suggestion('ما آخر تغريدة في حساب النادي الرسمي؟', 'What did the club’s official account last post?'),
+                              ] : [
+                                suggestion('ما أهم التفاصيل الإضافية عن هذا الموضوع؟', 'What else should I know about this?'),
+                                suggestion('هل فيه أرقام أو أمثلة موثقة توضح الإجابة؟', 'Are there verified figures or examples that illustrate this?'),
+                              ])).map(question => (
+                                <button key={question} type="button" onClick={() => void sendMessage(question)}
+                                  className="transition-colors">
+                                  {question}
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        )}
+
                       </div>
                     )}
                   </div>
                 </div>
-              ) : null
-            )}
-
-            {loading && !directHighlightLoading && !((messages[messages.length - 1]?.role === 'assistant') && messages[messages.length - 1]?.content.replace(/<[^>]*>/g, '').trim() && messages[messages.length - 1]?.content !== 'جاري البحث…') && (
-              <div role="status" className="flex items-center gap-2 mt-3 px-2 text-xs text-gray-500">
-                <svg viewBox="0 0 64 64" className="w-6 h-6 shrink-0 motion-safe:animate-spin" style={{animationDuration:'1.6s'}} aria-hidden="true">
-                  <circle cx="32" cy="32" r="30" fill="#00865e"/>
-                  <path d="M32 16l15 11-6 18H23l-6-18z M32 16V2 M47 27l14-8 M41 45l9 12 M23 45l-9 12 M17 27L3 19" stroke="white" strokeWidth="2.5" strokeLinejoin="round" fill="none"/>
-                </svg>
-                <span>{waitLabel(replyStage, answerLocale(messages[messages.length - 1]?.userQuery || '', language) === 'en')}</span>
-              </div>
-            )}
+              ) : null;
+            })}
 
             {chatNotice && <div role="status" className="mx-auto my-2 max-w-xl rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-400">{chatNotice}</div>}
             <div ref={messagesEndRef} />
@@ -2528,11 +2558,8 @@ export default function FootPlayChat() {
 
       {/* شريط المحادثة السفلي */}
       <footer
-        className={`p-3 backdrop-blur-md border-t relative z-20 ${
-          isDarkMode
-            ? 'bg-[#131314]/90 border-white/10'
-            : 'bg-white border-emerald-200'
-        }`}
+        className={messages.length ? `ask-composer relative z-20 ${isDarkMode?'night':''}` :
+          `p-3 backdrop-blur-md border-t relative z-20 ${isDarkMode?'bg-[#131314]/90 border-white/10':'bg-white border-emerald-200'}`}
       >
         <div className="max-w-4xl mx-auto">
           {attachedFiles.length > 0 && (
@@ -2573,7 +2600,7 @@ export default function FootPlayChat() {
           )}
 
           <div
-            className={`flex items-end gap-1.5 sm:gap-2 border rounded-[24px] px-2.5 sm:px-3 py-2 shadow-lg transition-colors ${
+            className={`ask-input flex items-end gap-1.5 sm:gap-2 border rounded-[24px] px-2.5 sm:px-3 py-2 shadow-lg transition-colors ${
               isDarkMode
                 ? 'bg-emerald-950/60 backdrop-blur-xl border-emerald-500 focus-within:border-emerald-300'
                 : 'bg-white border-emerald-500/70 focus-within:border-emerald-600'
@@ -2662,13 +2689,13 @@ export default function FootPlayChat() {
             </button>
           </div>
 
-          <p
+          {!messages.length && (<p
             className={`text-[11px] text-center mt-2.5 ${
               isDarkMode ? 'text-gray-500' : 'text-gray-400'
             }`}
           >
             {t('منصة فوتبلاي للذكاء الاصطناعي الرياضي • by خالد العايش', 'AiFBall football AI • by Khaled Alayesh')}
-          </p>
+          </p>)}
         </div>
       </footer>
 

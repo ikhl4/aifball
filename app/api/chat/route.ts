@@ -1,3 +1,4 @@
+import { answerPresentation } from '../../../lib/reply-display';
 import { finalAnswer } from '../../../lib/final-results';
 import { followupTopic, followupGuide } from '../../../lib/ask-context';
 import { instantMath } from '../../../lib/sports-math';
@@ -475,7 +476,7 @@ export async function POST(req: Request) {
       ? replyStyle(query,Boolean(conversation_id||topic)) : '';
     const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style,
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+answerPresentation(query),
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
     });
 
