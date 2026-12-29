@@ -61,3 +61,65 @@ test('concurrent questions share league reads, repeat hits reuse verified rows a
  const stopped=new AbortController();stopped.abort();
  await assert.rejects(clubStatsAnswer(scope,stopped.signal),{name:'AbortError'});
 });
+test('a short ranking request only reads the table, and its cache cannot replace full statistics',async()=>{
+ let tables=0,fixtures=0,leaders=0;
+ const {clubStatsAnswer}=load({
+   '../app/api/standings/route':{GET:async()=>{tables++;return Response.json(table)}},
+   '../app/api/league-fixtures/route':{GET:async()=>{fixtures++;return Response.json(schedule)}},
+   './espn-leaders':{espnLeaders:async()=>{leaders++;return undefined}}
+ })('lib/club-stats');
+ const signal=new AbortController().signal;
+ const quick=await clubStatsAnswer(scope,signal,true);
+ assert.match(quick,/المركز/);assert.doesNotMatch(quick,/المؤشر/);
+ assert.equal(await clubStatsAnswer(scope,signal,true),quick);
+ assert.deepEqual([tables,fixtures,leaders],[1,0,0]);
+ assert.match(await clubStatsAnswer(scope,signal),/المؤشر/);
+ assert.deepEqual([tables,fixtures,leaders],[2,1,1]);
+});
+
+test('chat replies share one verified league table but not the team, metric or season',async()=>{
+ let reads=0,extras=0,prompt='';
+ const year=local('lib/league-fixtures').seasonFor('ksa.1',new Date());
+ const route=load({
+   'next/server':{NextResponse:{json:(data,opts)=>Response.json(data,opts)}},
+   '../app/api/standings/route':{GET:async()=>{
+     reads++;
+     return Response.json({...table,season:String(year),rows:[row,{...row,name:'Al Hilal',pos:2,won:0,draw:0,lost:3,pts:0,gf:1,ga:6,gd:-5}]});
+   }},
+   '../app/api/league-fixtures/route':{GET:async()=>{extras++;return Response.json(schedule)}},
+   './espn-leaders':{espnLeaders:async()=>{extras++;return undefined}},
+ },{
+   process:{env:{DIFY_API_KEY:'test'}},
+   fetch:async(_,init)=>{
+     prompt=JSON.parse(init.body).query;
+     return new Response('data: {"event":"message","answer":"mock"}\n\ndata: {"event":"message_end"}\n\n',{headers:{'Content-Type':'text/event-stream'}});
+   }
+ })('app/api/chat/route');
+ const ask=async(query,prior_question)=>{
+   prompt='';
+   const response=await route.POST(new Request('https://local.invalid/api/chat',{method:'POST',body:JSON.stringify({query,prior_question,language:'ar'})}));
+   assert.equal(response.status,200);
+   return response.text();
+ };
+ for(const [q,previous,expected] of [
+   ['كم نقطة عند الاتحاد؟','',/النقاط: \*\*4\*\*/],
+   ['كم نقطة عنده؟','وش علوم الهلال؟',/النقاط: \*\*0\*\*/],
+   ['وكم سجل؟','كم عدد نقاط الهلال السعودي',/الأهداف المسجلة: \*\*1\*\*/],
+   ['كم دخل عليهم؟','ما ترتيب فريق الهلال السعودي',/الأهداف المستقبلة: \*\*6\*\*/],
+ ]){
+   const answer=await ask(q,previous);
+   assert.match(answer,expected);assert.doesNotMatch(answer,/المؤشر|mock/);assert.equal(prompt,'');
+ }
+ assert.equal(reads,1);
+ await ask('كم نقطة عنده؟','إحصائيات نادي الهلال السعودي موسم 2024/25');
+ assert.match(prompt,/كم عدد نقاط الهلال السعودي موسم 2024\/25/);
+ await ask('كم نقطة عند الاتحاد السكندري؟','');
+ assert.match(prompt,/Alexandria/);assert.doesNotMatch(prompt,/Saudi Arabia/);
+ assert.equal(reads,1);assert.equal(extras,0);
+});
+test('one-number replies also reject conflicting or wrong-season tables',()=>{
+ for(const metric of ['points','scored','conceded']){
+   for(const bad of [{...table,season:'2023-2024'},{...table,rows:[{...row,gd:77},table.rows[1]]},{...table,rows:[row,row]}])
+     assert.equal(renderClubStats(scope,bad,undefined,undefined,metric),undefined);
+ }
+});
