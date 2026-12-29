@@ -1,4 +1,6 @@
 import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
+import { worldTurn, clubDetail } from '../../../lib/world-football';
+import { worldAnswer } from '../../../lib/world-archive';
 import { fanTurn, fanGuide, fanHint } from '../../../lib/fan-language';
 import { clubStatsIntent, statsInstructions } from '../../../lib/football-stats';
 import { clubStatsAnswer } from '../../../lib/club-stats';
@@ -278,12 +280,15 @@ export async function POST(req: Request) {
     const locale=answerLocale(rawQuestion,body.language);
     const english = locale!=='ar';
     const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
-    const fan = plainRequest && !english && !sportContext(rawQuestion)
-      ? fanTurn(rawQuestion, typeof body.prior_question==='string' ? body.prior_question : '') : undefined;
-    const query = fan?.query ?? rawQuestion;
-    const topic=plainRequest && !fan ? followupTopic(query,body.prior_question) : undefined;
+    const clubChat = plainRequest && !english && !sportContext(rawQuestion);
+    const previousClub = typeof body.prior_question==='string' ? body.prior_question : '';
+    const world = clubChat ? worldTurn(rawQuestion, previousClub) : undefined;
+    const detail = clubChat && !world ? clubDetail(rawQuestion,previousClub) : undefined;
+    const fan = clubChat && !world && !detail ? fanTurn(rawQuestion,previousClub) : undefined;
+    const query = world?.query ?? detail?.query ?? fan?.query ?? rawQuestion;
+    const topic=plainRequest && !world && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
-    const archive=fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
+    const archive=world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
     const quick = plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
@@ -291,7 +296,7 @@ export async function POST(req: Request) {
     // requested season with today's standings, including on a club switch.
     const shortStat = fan?.kind==='rank'||fan?.kind==='points'||fan?.kind==='scored'||fan?.kind==='conceded'
       ? fan.kind : undefined;
-    const clubScope = plainRequest && !english && !sport && !quick && !directAnswer && !fan?.season
+    const clubScope = plainRequest && !world && !english && !sport && !quick && !directAnswer && !fan?.season
       ? clubStatsIntent(fan && (shortStat||fan.kind==='stats')
         ? 'إحصائيات نادي '+(fan.club.name==='برشلونة الإسباني'?'برشلونة في الدوري الإسباني':fan.club.name)
         : query,topic) : undefined;
@@ -385,7 +390,7 @@ export async function POST(req: Request) {
     const analysis = !sport && (body?.analysis_mode === true || isAnalysisRequest(query));
     const conversation_id = body?.conversation_id || '';
     const documentaryContext = typeof body?.documentary_context === 'string' ? body.documentary_context.slice(0, 6000) : '';
-    const historical = sport || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
+    const historical = sport || world?.kind==='founded' || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
     const matchSummary = !sport && !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
 
     if (matchSummary) console.info('[AIFBALL_SUMMARY_ROUTE]', JSON.stringify({ mode: 'match-summary', hasImage, historical, isDetailedMatch: detailedMatch }));
@@ -443,7 +448,7 @@ export async function POST(req: Request) {
 
     // Queries, conversation IDs and provider errors must stay out of public diagnostics.
 
-    const { playerCareer, nameOnlyPlayer } = sport || fan || topic ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
+    const { playerCareer, nameOnlyPlayer } = sport || world || fan || topic ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
     const baseQuery = /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
@@ -478,7 +483,7 @@ export async function POST(req: Request) {
     const gameRules = `إذا طلب المستخدم لعبة كروية أو كانت المحادثة في جولة لعبة نشطة، العب داخل الشات. في لغز اللاعب اختر جواباً موثقاً وقدّم قرائن عن أنديته أو زملائه دون كشفه. اقبل الأسماء المكافئة، وأعط تلميحاً واحداً عند الخطأ. في الاختبار أو تحدي الثلاثين اسأل سؤالاً واحداً كل مرة، سجّل النقاط واذكرها بعد الإجابة. لا تدّع وجود مؤقت فعلي. حافظ على نوع اللعبة والنقاط من سياق المحادثة، وأنهِ الجولة عند طلب المستخدم. إذا انتهت اللعبة أو غيّر الموضوع، أجب كالمعتاد.\n`;
     const OUTPUT_LANGUAGE_RULES = '\nبروتوكول اللغة: اتبع طلب اللغة الصريح أولاً، وإلا لغة السؤال الحالي، وإلا سياق المحادثة، وإلا العربية. الأسماء الأجنبية لا تغيّر لغة الرد. إذا أخرجت aifball-standings فاستخدم lang=\"ar\" أو lang=\"en\" بحسب لغة الرد؛ لا تضف lang لوسم آخر. لا تختلق إحصائيات أو روابط أو ألقاب. إذا تعذّر المكوّن لكن البيانات موثقة، استخدم جدول Markdown دون تكرار.\n';
     // Entity identity and intent quality guardrails for club-news and club-profile queries.
-    const dialect = !fan && plainRequest && !english && !sport ? fanHint(rawQuestion) : '';
+    const dialect = !world && !fan && plainRequest && !english && !sport ? fanHint(rawQuestion) : '';
     const clubIdentityRules = fan ? fanGuide(fan,newsDate) : dialect+(/الهلال|الاتحاد|الإتحاد|الأهلي|الاهلي|النصر|برشلونة|hilal|ittihad|ahli|nassr|barcelona/i.test(query)
       ? '\nحدّد النادي من البلد والبطولة والفئة المذكورة في السؤال أولا. احترم أسماء الأندية كاملة، ولا تخلط الاتحاد السكندري بالاتحاد السعودي أو الهلال السوداني بالسعودي أو المنتخب بالنادي. إذا تعددت الاحتمالات دون قرينة اسأل سؤال توضيح واحدا. اسم النادي وحده طلب تعريف موجز.\n' : '');
     const accuracyRules = evidenceRules(Boolean(factIntent));

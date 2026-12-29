@@ -1,3 +1,4 @@
+import { worldSearch } from './world-football';
 import { clubMentions } from './football-names-ar';
 import { preferredAnswerLanguage } from './app-language';
 import { consumeChatStream, createChatAnswer, verifiedChatStream } from './chat-stream';
@@ -34,6 +35,7 @@ export function researchQuestion(query:string) {
 export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'|'english-first'|'arabic-retry'='agent', sport?:string, prior?:string) {
   const locale=answerLocale(query,ui);
   const subject=prior?prior+' '+query:query;
+  const globalLookup=sport?'':worldSearch(subject);
   const teams=sport?[]:clubMentions(subject).slice(0,6);
   const names=teams.map(c=>c.ar+' = '+c.en).join('؛ ');
   const language=locale==='other'?'\nالتزم بلغة الرد التي طلبها المستخدم صراحةً.':preferredAnswerLanguage(locale);
@@ -58,7 +60,7 @@ export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arab
       : 'عند الحاجة للمصادر ابدأ بالبحث بالعربية، وإذا غابت الإجابة أو كانت ناقصة ابحث تلقائياً بالإنجليزية بترجمة السؤال والاسم الرسمي، ثم بلغة البطولة عند الحاجة. لا تعتبر فشل البحث العربي دليلاً على عدم وجود المعلومة.';
   const replyRule=locale==='ar'?' اكتب الجواب النهائي والعناوين بالعربية حتى لو كانت الأدلة إنجليزية بالكامل.':
     locale==='en'?' Answer in English even when the evidence is Arabic.':'';
-  return identity+'\n'+englishHint+order+replyRule+' لا تخلط بين لغة المصدر ولغة الجواب. ترجم الشرح والعناوين، وأبقِ الأرقام وروابط المصادر كما هي. لا تخمّن.'+language;
+  return identity+'\n'+englishHint+order+(globalLookup||'')+replyRule+' لا تخلط بين لغة المصدر ولغة الجواب. ترجم الشرح والعناوين، وأبقِ الأرقام وروابط المصادر كما هي. لا تخمّن.'+language;
 }
 
 function noEvidence(answer:string) {
