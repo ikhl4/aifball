@@ -93,3 +93,71 @@ test('a local what-if changes only the stated quantity and keeps further turns c
  assert.equal(mathTurn('طيب لو سجل 4 أهداف؟',prior,'old answer','ar'),undefined);
  for(const q of ['لو لعب ١٫٥ مباراة','الدوري السعودي','طيب لو لعب 10 دقائق','2025','وش رايك في 5 أهداف؟','طيب محمد صلاح كم سجل؟'])assert.equal(mathTurn(q,prior,local(prior),'ar'),undefined,q);
 });
+
+test('Gulf Arabic changes the metric, sample or tournament independently',()=>{
+ const root='كم هدف سجل محمد صلاح؟';
+ let topic=root;
+ for(const q of ['طيب والموسم الماضي؟','بالدوري فقط؟','بدون البلنتيات؟','طيب وآخر ٥ مباريات؟','وكم صنع؟','رتبها بجدول','وش مصدرك؟']){
+   assert.equal(followupTopic(q,topic),topic,q);
+   topic=nextTopic(q,topic);
+ }
+ for(const part of [root,'الموسم الماضي','بالدوري فقط','بدون البلنتيات','٥ مباريات','وكم صنع'])assert.ok(topic.includes(part),part);
+ assert.doesNotMatch(topic,/جدول|مصدرك/);
+ for(const q of ['In the last 10 games?', 'هذا الموسم؟','في كل البطولات؟','And goals?']) {
+   assert.equal(followupTopic(q,topic),topic,q);
+   topic=nextTopic(q,topic);
+ }
+ assert.doesNotMatch(topic,/٥ مباريات|الموسم الماضي|بالدوري فقط|وكم صنع/);
+ assert.match(topic,/بدون البلنتيات/);
+ for(const q of ['كم صنع صلاح؟','آخر ٥ مباريات للاتحاد؟','آخر ٣ سباقات في الفورمولا ١','كم سجل ليبرون؟','ارقام الهلال','ترتيب التنس','آخر 0 مباريات','آخر ٥ مباريات وكم صنع ميسي؟'])assert.equal(followupTopic(q,topic),undefined,q);
+ const long='س'.repeat(295);
+ assert.equal(nextTopic('آخر ٥ مباريات؟',long),long);
+ assert.equal(followupTopic('قارن بينهم؟','قارن ميسي ورونالدو'),'قارن ميسي ورونالدو');
+});
+test('the statistical suggestions can be sent directly, without losing the subject',()=>{
+ for(const [sport,en,root] of [['basketball',false,'كم نقطة سجل ليبرون في NBA؟'],['basketball',true,'How many points did LeBron score?'],[undefined,false,'كم هدف سجل صلاح؟'],[undefined,true,'How many goals did Salah score?']]){
+  const chips=sportQuestions(sport,en,root);
+  assert.equal(chips.length,3);
+  for(const q of chips){
+   assert.equal(followupTopic(q,root),root,q);
+   assert.equal(answerLocale(q,en?'ar':'en'),en?'en':'ar',q);
+  }
+  const next=sportQuestions(sport,en,nextTopic(chips[0],root));
+  assert.ok(!next.includes(chips[0]));
+  assert.ok(!next.some(q=>/تريبل|triple.double/.test(q)));
+ }
+ assert.equal(sportQuestions(undefined,false,'سجل ٥ أهداف في ١٠ مباريات كم معدله؟'),undefined);
+ assert.equal(sportQuestions(undefined,false,'وش معنى التسلل؟'),undefined);
+});
+test('sum only supplied goal contributions and check the denominator before computing a rate',()=>{
+ const q='سجل ٨ أهداف وصنع ٤ في ١٥ مباراة كم معدل مساهماته لكل مباراة؟';
+ assert.match(local(q),/0\.8 مساهمة/);
+ assert.match(mathTurn('ولو صنع ٧ أسيست؟',q,local(q),'ar').answer,/1 مساهمة/);
+ assert.equal(local('سجل ٥ أهداف و٤ كم مساهمة؟'),undefined);
+ assert.match(local('سجل ٨ أهداف و٤ أسيست كم مساهمة؟'),/8 \+ 4 = 12/);
+ assert.match(local('سجل ٣ أهداف وصنع ٢ في ٦٠٠ دقيقة كم مساهمة لكل ٩٠؟'),/0\.75 /);
+ assert.match(local('Scored 8 goals and 4 assists in 15 games goal contributions per game?'),/0\.8 goal contributions/);
+ const revised=mathTurn('ولو لعب ٢٠ مباراة؟',q,local(q),'ar');
+ assert.match(revised.answer,/0\.6 /);
+ assert.match(mathTurn('ولو سجل ٦ أهداف؟',revised.question,revised.answer,'ar').answer,/0\.5 /);
+ for(const bad of ['سجل ٥ أهداف وصنع ٤ في ١٠ مباريات كم مساهمة لكل ٩٠؟','سجل ٥ أهداف وصنع ٤ كم معدل مساهماته؟','سجل ٥ أهداف وصنع ٤ في ٠ مباراة كم مساهمة لكل مباراة؟','كم مساهمة لسالم؟','صلاح سجل ٥ أهداف وصنع ٤ كم مساهمة؟','1 goal and 5 assists per game','2 goals and 4 assists in 300 minutes goal contributions per match'])assert.equal(local(bad),undefined,bad);
+});
+test('padel, chess, table tennis and badminton take sport-specific routes',()=>{
+ for(const [q,name] of [['وش نظام البادل؟','padel'],['تنس الطاولة','table tennis'],['كرة الطاولة','table tennis'],['تصنيف الشطرنج','chess'],['الريشة الطائرة','badminton'],['BWF rankings','badminton'],['FIDE ratings','chess'],['كرة المضرب','tennis']])assert.equal(sportContext(q)?.[1],name,q);
+});
+test('scope reaches the actual chat request and does not leak into a new sport',async()=>{
+ const prompts=[];
+ const send=async(query,prior_question)=>{
+   const res=await post(query,async(url,o)=>{
+    prompts.push(JSON.parse(o.body).query);
+    return new Response(body([message('رد اختبار.'),end]));
+   },{prior_question,language:'ar'});
+   await read(res.body);
+ };
+ const t=nextTopic('في البلاي أوف؟','كم نقطة سجل ليبرون في NBA؟');
+ await send('آخر ٥ مباريات؟',t);
+ assert.match(prompts[0],/basketball/);assert.match(prompts[0],/البلاي أوف/);
+ assert.match(prompts[0],/آخر ٥ مباريات/);assert.doesNotMatch(prompts[0],/aifball-player/);
+ await send('وش الفرق بين التنس والبادل؟',t);
+ assert.doesNotMatch(prompts.at(-1),/ليبرون/);
+});

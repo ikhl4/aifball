@@ -960,7 +960,7 @@ export default function FootPlayChat() {
   const suggestionsEn = answerLocale(lastMessage?.clubQuery ?? lastMessage?.userQuery ?? '',language)==='en';
   const lastClubQuery = lastMessage?.role === 'assistant' ? lastMessage.clubQuery ?? lastMessage.userQuery : undefined;
   const sportChips = !loading && lastMessage?.role === 'assistant' && !/<aifball-/i.test(lastMessage.content)
-    ? sportQuestions(sportContext(lastMessage.askTopic ?? lastMessage.userQuery ?? '')?.[1], suggestionsEn) : undefined;
+    ? sportQuestions(sportContext(lastMessage.askTopic ?? lastMessage.userQuery ?? '')?.[1], suggestionsEn, lastMessage.askTopic ?? lastMessage.userQuery) : undefined;
   const careerChips = !loading && lastMessage?.role === 'assistant'
     ? careerQuestions(lastMessage.userQuery || '', lastMessage.content, suggestionsEn) : undefined;
   const tableChips = !loading && lastMessage?.role === 'assistant' ? tableQuestions(lastMessage.content, suggestionsEn) : undefined;

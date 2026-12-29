@@ -20,6 +20,27 @@ export function instantMath(input:string,locale:string) {
   const short=/ (?:الرقم فقط|الرقم بس|بس الرقم|just the number)$/.test(q);
   const body=q.replace(/^(?:طيب |تمام |ok |okay )/,'').replace(/ (?:كيف حسبتها|مع الطريقه|مع الحسبه|show the math|show your work|الرقم فقط|الرقم بس|بس الرقم|just the number)$/,'').replace(intro,'');
   const brief=(answer:string,math:string,value:string)=>short?value:'**'+answer+'**\n\n'+math;
+  // Sum only explicit goals and assists. Never infer an assist from team goals
+  // or translate a match count into minutes. Both inputs belong to the user.
+  const pair=body.match(/^([0-9]{1,5}) (?:هدف|اهداف|هدفا|goals?) (?:و\s*(صنع |صنعت |سويت )?|and )([0-9]{1,5})(?: (اسيست|تمريرات حاسمه|تمريره حاسمه|صناعات|assists?))?(?: (?:في|خلال|in|over) ([0-9]{1,5}) (مباراه|مباريات|دقيقه|دقايق|games?|match(?:es)?|minutes?))? (?:كم (?:مساهمه|مساهماتي|مساهماته|عدد المساهمات|معدل المساهمات|معدل مساهماته|معدل مساهماتي)|(?:how many |what are (?:my |his |the )?)?(?:total )?goal contributions?)(?: (بالمباراه|لكل مباراه|لكل 90(?: دقيقه)?|per (?:game|match|90(?: minutes?)?)))?$/);
+  if(pair) {
+    const [,goals,verb,assists,assistUnit,count,unit,per]=pair;
+    if(!verb && !assistUnit)return;
+    const total=Number(goals)+Number(assists);
+    const work=goals+' + '+assists+' = '+total;
+    if(!per){
+      if(/معدل/.test(body))return;
+      return brief(total+(en?(total===1?' goal contribution.':' goal contributions.'):' مساهمة تهديفية.'),work,String(total));
+    }
+    const minutes=/90/.test(per);
+    if(!Number(count)||minutes!==/دقيقه|دقايق|minutes?/.test(unit))return;
+    const factor=minutes?90:1;
+    const value=format(total*factor/Number(count));
+    const label=en?(value==='1'?' goal contribution':' goal contributions')+(minutes?' per 90 minutes.':' per game.'):
+      ' مساهمة تهديفية'+(minutes?' لكل ٩٠ دقيقة.':' في المباراة.');
+    const sign=(total*factor*100)%Number(count)===0?' = ':' ≈ ';
+    return brief(value+label,work+'\n\n'+total+(minutes?' × 90':'')+' ÷ '+count+sign+value,value);
+  }
   const data=body.replace(/ (?:كم |وش |احسب |احسب لي )?(?:معدله |معدلي |المعدل |معدل التسجيل |معدل الاهداف )?(?:لكل|كل) 90(?: دقيقه)?$/,'').replace(rate,'');
   const m=data.match(line);
   if(m && data!==body){
@@ -66,15 +87,16 @@ export function mathTurn(input:string,prior:string,previous:string,locale:string
   const q=normalize(input).replace(/^(?:طيب |and )?/,'');
   const more=/^(?:كيف حسبتها|كيف طلعت النتيجه|وش الحسبه|show the math|how did you calculate that|show your work)$/.test(q);
   const less=/^(?:الرقم (?:فقط|بس)|بس الرقم|اختصرها|just the number|only the number)$/.test(q);
-  const change=q.match(/^(?:(?:ولو|لو|واذا|اذا|and|what if|if) )?(?:لعب |لعبت |سجل |سجلت |كان |كانت |في |بدلها |بدالها |in |he played |he scored |i ran |i scored )?([0-9]{1,5}) (هدف|اهداف|هدفا|مباراه|مباريات|دقيقه|دقايق|goals?|games?|matches|match|minutes?|mins?)$/);
+  const change=q.match(/^(?:(?:ولو|لو|واذا|اذا|and|what if|if) )?(?:صنع |صنعت |لعب |لعبت |سجل |سجلت |كان |كانت |في |بدلها |بدالها |in |he played |he scored |he made |i ran |i scored )?([0-9]{1,5}) (اسيست|تمريرات حاسمه|تمريره حاسمه|assists?|هدف|اهداف|هدفا|مباراه|مباريات|دقيقه|دقايق|goals?|games?|matches|match|minutes?|mins?)$/);
   const translate=/^(?:بالانجليزي|بالعربي|in arabic|in english)$/.test(q);
   if(!more && !less && !change && !translate)return;
   if(previous!==instantMath(prior,'ar') && previous!==instantMath(prior,'en'))return;
   let question=normalize(prior).replace(/ (?:الرقم فقط|الرقم بس|بس الرقم|just the number|كيف حسبتها|مع الطريقه|مع الحسبه|show the math|show your work)$/,'');
   if(change) {
     const unit=change[2];
-    const category=/هدف|اهداف|goal/.test(unit)?'goal':/min|دقيقه|دقايق/.test(unit)?'time':'games';
+    const category=/هدف|اهداف|goal/.test(unit)?'goal':/اسيست|تمرير|assist/.test(unit)?'assist':/min|دقيقه|دقايق/.test(unit)?'time':'games';
     const pattern=category==='goal'?/\b\d+ (?=اهداف |هدف |هدفا |goals? )/:
+      category==='assist'?/(?:\b|(?<=و))\d+ (?=اسيست |تمريرات حاسمه |تمريره حاسمه |assists? )|(?<=صنع |صنعت |سويت )\d+ /:
       category==='time'?/\b\d+ (?=دقيقه |دقايق |minutes? |mins? )/:/\b\d+ (?=مباريات |مباراه |matches |match |games? )/;
     // Do not replace the “90” in the requested output unit.
     if(!pattern.test(question))return;
