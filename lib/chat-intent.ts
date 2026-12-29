@@ -1,3 +1,4 @@
+import { worldClubName } from './world-football';
 import { clubMentions } from './football-names-ar';
 /** Conservative prompt selection; this is a hint, never a player identity lookup. */
 const shortPlayerNames: Record<string, string> = {
@@ -49,7 +50,9 @@ export function playerPromptIntent(query: string, options: { conversationId?: st
   const club = clubMentions(q).length>0 || /(?:ريال مدريد|بايرن ميونخ|كريستال بالاس|توتنهام|إشبيلية|اشبيلية|فالنسيا|كومو|نابولي|الاتحاد|الهلال|النصر|الأهلي|الاهلي|برشلونة|برشلونه|منتخب|نادي|\b(?:real madrid|bayern munich|crystal palace|tottenham|sevilla|valencia|como|napoli|barcelona|club|fc|united|city)\b)/i.test(q);
   // Bare names are inferred only at the start of a conversation; short followups
   // such as «كم عمره» retain their existing conversation context.
-  const bareName = !question && !club && (Boolean(playerNameSearchHint(q)) ||
+  // A short biography or date question isn't a literal player name.
+  const infoRequest=/^(?:(?:و|ف)?(?:معلومات|نبذ[هة]|تاريخ|قص[هة]|مسير[هة]|مواليد|ميلاد|تاسيس|تأسيس|تأسس|تاسس|تاريخه|مصدر|المصدر|المصادر|التاريخ|المعلومات|عطني|علمني|كلمني|حدثني|عرفني|ورني)|(?:history|date|information|biography|bio|career|profile|sources?))(?= |$)/i.test(q);
+  const bareName = !worldClubName(q) && !infoRequest && !question && !club && (Boolean(playerNameSearchHint(q)) ||
     (!options.conversationId && /^[\p{L}\p{M}]+(?:[ \t]+[\p{L}\p{M}]+){1,3}$/u.test(q)));
   const statistics = /^(?:أرقام|ارقام|إحصائيات|احصائيات|stats|statistics)(?:\s|$)/i.test(q);
   return { playerCareer: seasonProfile || explicit || (statistics && !club) || bareName, nameOnlyPlayer: bareName && !explicit && !statistics };

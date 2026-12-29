@@ -6,6 +6,8 @@ export function historyMode(query: string, context = ''): HistoryMode {
   const q = normalize(query);
   if (/وثا[ئي]قي|documentar/i.test(q)) return 'documentary';
   if (q.length < 100 && !/ملخص|مباراة|احصا|ترتيب|انتقال|تغريد|خبر|تدريب|match|standings|stats|transfer/i.test(q) && /يتوفر وثا[ئي]قي|وثا[ئي]قي.{0,80}(?:اذا رغبت|اذا اردت|ان رغبت|طلبت)/i.test(normalize(context)) && /^(?:ايه|نعم|ايوه|اجلبه|اجلب|جيبه|جيب|هات|ارسل|ابحث|اعرض|ابي|ابغى|yes|find|show|fetch|send)(?:\s|[.!؟?،]|$)/i.test(q.trim())) return 'documentary';
+  // Match dates and birth dates call for one fact, not a history article.
+  if (/تاريخ (?:ميلاد|ولاده|ولادة|انضمام|توقيع|انتقال|اعتزال)|تاريخ (?:اول |اخر )?(?:مبارا[ةه]|لقاء|مواجه[ةه]|نهايي)|(?:وش|كم|ما) تاريخ اليوم|\b(?:date of birth|kick.?off date|match date)\b/.test(q)) return 'none';
   if (/المباراة القادمة|موعد|جدول|انتقالات|احصائيات|نتيجة|تاريخ المباراة|تاريخ اليوم/i.test(q)) return 'none';
   return /تاريخ|قصة|حكاية|موسس|اسس|كيف بدات|من وضع.{0,30}قوانين|تطور.{0,35}(?:كرة القدم|قوانين|الخطط)|تاسيس|تاسس|نشاة|نشات|نشوء|اصل كرة القدم|اخترع|مخترع|اول.{0,25}(?:بطولة|كاس|دوري|نادي|مباراة|كرة القدم)|تاريخ.{0,40}(?:كرة|كاس|دوري|نادي|نادي|منتخب|الاتحاد|الهلال|النصر|الاهلي|برشلونة|ريال)|قصة.{0,30}(?:نادي|لاعب|بطولة|كرة)|football history|history of|origins? of|founded|invented/i.test(q) ? 'story' : 'none';
 }

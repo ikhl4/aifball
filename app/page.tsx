@@ -8,6 +8,7 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
+import { worldTurn, clubDetail } from '../lib/world-football';
 import { fanTurn } from '../lib/fan-language';
 import { clubFollowup, clubQuestions } from '../lib/club-turn';
 import { leagueFollowup, tableQuestions, tableFollowup } from '../lib/league-followup';
@@ -1477,14 +1478,17 @@ export default function FootPlayChat() {
         return;
       }
     }
-    const fan = !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText)
-      ? fanTurn(query, previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '') : undefined;
-    const clubQuery = fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
+    const clubChat = !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
+    const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
+    const world = clubChat ? worldTurn(query, priorClub) : undefined;
+    const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
+    const fan = clubChat && !world && !detail ? fanTurn(query,priorClub) : undefined;
+    const clubQuery = world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
     const scopedQuestion = fixture ? statsQuestion(fixture)
       : careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
-        ?? tableFollowup(query, previousText) ?? clubQuery
+        ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
         ?? (responseLanguage === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
 
     const normalized = query

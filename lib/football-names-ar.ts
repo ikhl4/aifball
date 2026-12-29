@@ -1,5 +1,5 @@
 // Presentation-only aliases. Unknown names retain their source spelling.
-const ARABIC_NAMES: Record<string, string> = {
+const footballNames: Record<string, string> = {
   "SC Freiburg": "فرايبورغ",
   "TSG Hoffenheim": "هوفنهايم",
   "FC Augsburg": "أوغسبورغ",
@@ -158,6 +158,10 @@ const ARABIC_NAMES: Record<string, string> = {
   "Senny Mayulu": "سيني مايولو",
   "Fabián Ruiz": "فابيان رويز",
   "David Boly": "ديفيد بولي",
+};
+
+// Search uses the same regions as presentation, never player/club aliases.
+export const footballRegions:Record<string,string>={
   "Albania": "ألبانيا",
   "Algeria": "الجزائر",
   "Andorra": "أندورا",
@@ -382,6 +386,8 @@ const ARABIC_NAMES: Record<string, string> = {
   "American Samoa": "ساموا الأمريكية",
   "Cook Islands": "جزر كوك"
 };
+
+const ARABIC_NAMES:Record<string,string>={...footballNames,...footballRegions};
 
 function normalizeName(name: string): string {
   return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
