@@ -1,11 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm');
+const createLoader = require('./helpers/load-ts.cjs');
 function load(file, mocks = {}) {
-  const m = { exports: {} };
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
-    { exports: m.exports, module: m, require: name => mocks[name] || (name === './football-names-ar' ? load('lib/football-names-ar.ts') : {}), ReadableStream, TextEncoder, TextDecoder, AbortController, setTimeout, clearTimeout, console });
-  return m.exports;
+  return createLoader(mocks)(file);
 }
 const intent = load('lib/chat-intent.ts').playerPromptIntent;
 const stream = load('lib/chat-stream.ts');
