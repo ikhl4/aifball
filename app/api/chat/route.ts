@@ -1,7 +1,8 @@
+import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
 import { fanTurn, fanGuide, fanHint } from '../../../lib/fan-language';
 import { clubStatsIntent, statsInstructions } from '../../../lib/football-stats';
 import { clubStatsAnswer } from '../../../lib/club-stats';
-import { answerPresentation } from '../../../lib/reply-display';
+import { answerPresentation, wantsReferences } from '../../../lib/reply-display';
 import { finalAnswer } from '../../../lib/final-results';
 import { followupTopic, followupGuide } from '../../../lib/ask-context';
 import { instantMath } from '../../../lib/sports-math';
@@ -282,7 +283,8 @@ export async function POST(req: Request) {
     const query = fan?.query ?? rawQuestion;
     const topic=plainRequest && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
-    const quick = plainRequest && !topic ? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    const archive=fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
+    const quick = plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     // The fast path only covers the current domestic table. Never replace a
@@ -383,7 +385,7 @@ export async function POST(req: Request) {
     const analysis = !sport && (body?.analysis_mode === true || isAnalysisRequest(query));
     const conversation_id = body?.conversation_id || '';
     const documentaryContext = typeof body?.documentary_context === 'string' ? body.documentary_context.slice(0, 6000) : '';
-    const historical = sport ? 'none' : historyMode(query, documentaryContext);
+    const historical = sport || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
     const matchSummary = !sport && !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
 
     if (matchSummary) console.info('[AIFBALL_SUMMARY_ROUTE]', JSON.stringify({ mode: 'match-summary', hasImage, historical, isDetailedMatch: detailedMatch }));
