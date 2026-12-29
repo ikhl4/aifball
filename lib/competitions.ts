@@ -8,12 +8,27 @@ export interface Competition {
   /** Competitions available through verified official-site search, not ESPN widgets. */
   searchOnly?: boolean;
   standingsSource?: 'SAFF';
+  saudiSection?: 'senior' | 'women' | 'youth' | 'girls' | 'academy';
+  saffId?: number;
+  saffFixtures?: boolean;
   officialUrl?: string;
+}
+
+// SAFF codes belong to the 2026/27 catalogue, not to ESPN's numbering.
+function saudi(saffId: number, saudiSection: Competition['saudiSection'], ar: string, en: string, aliases: string[] = []): Competition {
+  return {
+    ar, en, aliases, kind: 'club', seasonFormat: 'split', searchOnly: true,
+    standingsSource: 'SAFF', saffId, saudiSection,
+    // The academy calendars exceed the 500-game feed; their tables are complete.
+    saffFixtures: saudiSection !== 'academy',
+    officialUrl: `https://saff.com.sa/Championships/live-${saffId}`,
+  };
 }
 
 // Verified ESPN standings identifiers; missing tables stay explicitly unavailable.
 export const COMPETITIONS: Record<string, Competition> = {
   "ksa.1": {
+    "saudiSection": "senior",
     "ar": "دوري روشن السعودي",
     "en": "Saudi Pro League",
     "kind": "club",
@@ -25,6 +40,24 @@ export const COMPETITIONS: Record<string, Competition> = {
     ],
     "fotmobId": 536
   },
+  'ksa.2': saudi(362, 'senior', 'دوري يلو · الدرجة الأولى', 'Saudi First Division (Yelo)', [
+    'دوري يلو', 'دوري يلو للدرجة الأولى', 'دوري يلو السعودي', 'دوري يلو للمحترفين', 'دوري يلو لأندية الدرجة الأولى', 'يلو', 'دوري الدرجة الأولى للمحترفين', 'الدرجة الأولى السعودية',
+    'دوري الدرجة الأولى السعودي', 'الدوري السعودي الدرجة الأولى', 'الدرجة الأولى السعودي', 'دوري الأولى السعودي',
+    'Saudi First Division', 'Saudi Division 1', 'Yelo League',
+  ]),
+  'ksa.3': saudi(363, 'senior', 'دوري الدرجة الثانية السعودي', 'Saudi Second Division', [
+    'الدرجة الثانية السعودية', 'الدوري السعودي الدرجة الثانية', 'الدرجة الثانية السعودي', 'دوري الثانية السعودي', 'Saudi Division 2',
+  ]),
+  'ksa.4': saudi(370, 'senior', 'دوري الدرجة الثالثة السعودي', 'Saudi Third Division', [
+    'الدرجة الثالثة السعودية', 'الدوري السعودي الدرجة الثالثة', 'الدرجة الثالثة السعودي', 'دوري الثالثة السعودي', 'Saudi Division 3',
+  ]),
+  'ksa.5': saudi(375, 'senior', 'دوري الدرجة الرابعة السعودي', 'Saudi Fourth Division', [
+    'الدرجة الرابعة السعودية', 'الدوري السعودي الدرجة الرابعة', 'الدرجة الرابعة السعودي', 'دوري الرابعة السعودي',
+    'بطولة المملكة لأندية الدرجة الرابعة', 'Saudi Division 4',
+  ]),
+  'ksa.w.1': saudi(373, 'women', 'الدوري السعودي الممتاز للسيدات', "Saudi Women's Premier League", ['الدوري الممتاز لكرة قدم السيدات', 'الدوري السعودي للسيدات']),
+  'ksa.w.2': saudi(371, 'women', 'دوري الدرجة الأولى للسيدات', "Saudi Women's First Division", ['الدرجة الأولى السعودية للسيدات']),
+  'ksa.w.3': saudi(382, 'women', 'دوري الدرجة الثانية للسيدات', "Saudi Women's Second Division", ['الدرجة الثانية السعودية للسيدات']),
   "ksa.jawwy.u21": {
     "ar": "دوري جوّي للنخبة تحت 21",
     "en": "Jawwy Elite League U21",
@@ -32,7 +65,10 @@ export const COMPETITIONS: Record<string, Competition> = {
     "seasonFormat": "split",
     "searchOnly": true,
     "standingsSource": "SAFF",
-    "officialUrl": "https://www.saff.com.sa/championship.php?id=419&type=all",
+    "saudiSection": "youth",
+    "saffId": 399,
+    "saffFixtures": true,
+    "officialUrl": "https://saff.com.sa/Championships/live-399",
     "aliases": [
       "دوري جوي",
       "دوري جوّي",
@@ -42,6 +78,29 @@ export const COMPETITIONS: Record<string, Competition> = {
       "jawwy elite league u21"
     ]
   },
+  'ksa.u21.2': saudi(402, 'youth', 'الدرجة الأولى تحت 21 سنة', 'Saudi U21 First Division', ['بطولة أندية المملكة تحت 21 الدرجة الأولى']),
+  'ksa.u18.1': saudi(364, 'youth', 'الدوري السعودي الممتاز تحت 18 سنة', 'Saudi U18 Premier League'),
+  'ksa.u17.1': saudi(365, 'youth', 'الدوري السعودي الممتاز تحت 17 سنة', 'Saudi U17 Premier League'),
+  'ksa.u16.1': saudi(384, 'youth', 'الدوري السعودي الممتاز تحت 16 سنة', 'Saudi U16 Premier League'),
+  'ksa.u15.1': saudi(368, 'youth', 'الدوري السعودي الممتاز تحت 15 سنة', 'Saudi U15 Premier League'),
+  'ksa.u18.2': saudi(366, 'youth', 'دوري الدرجة الأولى تحت 18 سنة', 'Saudi U18 First Division', ['بطولة المملكة للدرجة الأولى تحت 18 سنة']),
+  'ksa.u17.2': saudi(367, 'youth', 'دوري الدرجة الأولى تحت 17 سنة', 'Saudi U17 First Division', ['بطولة المملكة للدرجة الأولى تحت 17 سنة']),
+  'ksa.u16.2': saudi(385, 'youth', 'دوري الدرجة الأولى تحت 16 سنة', 'Saudi U16 First Division', ['بطولة المملكة للدرجة الأولى تحت 16 سنة']),
+  'ksa.u15.2': saudi(386, 'youth', 'دوري الدرجة الأولى تحت 15 سنة', 'Saudi U15 First Division', ['بطولة المملكة للدرجة الأولى تحت 15 سنة']),
+  'ksa.u18.3': saudi(374, 'youth', 'دوري الدرجة الثانية تحت 18 سنة', 'Saudi U18 Second Division', ['بطولة المملكة للدرجة الثانية تحت 18 سنة']),
+  'ksa.u17.3': saudi(379, 'youth', 'دوري الدرجة الثانية تحت 17 سنة', 'Saudi U17 Second Division', ['بطولة المملكة للدرجة الثانية تحت 17 سنة']),
+  'ksa.u16.3': saudi(387, 'youth', 'دوري الدرجة الثانية تحت 16 سنة', 'Saudi U16 Second Division', ['بطولة المملكة للدرجة الثانية تحت 16 سنة']),
+  'ksa.u15.3': saudi(376, 'youth', 'دوري الدرجة الثانية تحت 15 سنة', 'Saudi U15 Second Division', ['بطولة المملكة للدرجة الثانية تحت 15 سنة']),
+  'ksa.girls.u17.1': saudi(397, 'girls', 'الدوري الممتاز للناشئات تحت 17 سنة', 'Saudi Girls U17 Premier League'),
+  'ksa.girls.u17.2': saudi(378, 'girls', 'دوري الدرجة الأولى للناشئات تحت 17 سنة', 'Saudi Girls U17 First Division'),
+  'ksa.girls.u15': saudi(393, 'girls', 'بطولة الفتيات تحت 15 سنة', 'Saudi Girls U15 Championship'),
+  'ksa.u14': saudi(388, 'academy', 'دوري الواعدين تحت 14', 'Saudi U14 League'),
+  'ksa.u13': saudi(389, 'academy', 'دوري الواعدين تحت 13', 'Saudi U13 League'),
+  'ksa.u12': saudi(390, 'academy', 'دوري الواعدين تحت 12', 'Saudi U12 League'),
+  'ksa.u11': saudi(391, 'academy', 'دوري الواعدين تحت 11', 'Saudi U11 League'),
+  'ksa.u9': saudi(412, 'academy', 'دوري البراعم تحت 9', 'Saudi U9 League'),
+  'ksa.u7': saudi(414, 'academy', 'دوري البراعم تحت 7', 'Saudi U7 League'),
+  'ksa.u5': saudi(413, 'academy', 'دوري البراعم تحت 5', 'Saudi U5 League'),
   "eng.1": {
     "ar": "الدوري الإنجليزي الممتاز",
     "en": "Premier League",
@@ -499,9 +558,13 @@ export function resolveStandingsRequest(query: string): { league: string; season
       /(?:تصنيف|fifa ranking|world ranking|قارن|مقارنه|لماذا|ليش|حلل|تحليل|توقع|هداف|صناع|scorer|assist|مباريات|مواعيد|نتائج|الجوله|جوله|fixtures|schedule|matchday|round)/i.test(input)) return null;
   if (/(?:\sو(?:ال|دوري|كاس)|\band\b)/i.test(input)) return null;
   const matchingInput = input.replace(/\b(?:19|20)\d{2}(?:\s+(?:\d{2}|(?:19|20)\d{2}))?\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // In the Saudi assistant, a bare division (without another country or age)
+  // refers to the senior pyramid. Qualified names are matched in full below.
+  const bare = matchingInput.match(/^(?:جدول (?:ترتيب )?|ترتيب )(?:دوري )?الدرجه (الاولي|الثانيه|الثالثه|الرابعه)(?: (?:في السعوديه|بالسعوديه|لكره القدم السعوديه))?$/);
+  const senior = bare && ['الاولي','الثانيه','الثالثه','الرابعه'].indexOf(bare[1]);
   const matches = Object.entries(COMPETITIONS).map(([league, competition]) => {
     const names = [league, competition.ar, competition.en, ...competition.aliases];
-    const score = Math.max(0, ...names.map(name => {
+    const score = senior !== null && league === `ksa.${senior+2}` ? matchingInput.length : Math.max(0, ...names.map(name => {
       const alias = normalize(name);
       return (` ${matchingInput} `).includes(` ${alias} `) ? alias.length : 0;
     }));

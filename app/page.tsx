@@ -1918,9 +1918,14 @@ export default function FootPlayChat() {
           </button>
           <div className="mt-4 space-y-1.5">
             <p className={`px-2 pb-1 text-[10px] font-bold ${isDarkMode ? 'text-gray-500' : 'text-white'}`}>{t('مراكز فوتبلاي', 'AiFBall centers')}</p>
-            <button type="button" onClick={() => { setSidebarOpen(false); void sendMessage('اعرض مكتبة التمارين'); }}
+            <button type="button" onClick={() => { setSidebarOpen(false); setShowLiveScores(true); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
-              <AppIcon name="activity" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('التمارين', 'Training')}</span>
+              <AppIcon name="pitch" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('مباشر', 'Live')}</span>
+              <span className="mr-auto w-1.5 h-1.5 rounded-full bg-gray-300" aria-hidden="true"/>
+            </button>
+            <button type="button" onClick={() => { setSidebarOpen(false); setShowStandings(true); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
+              <AppIcon name="chart" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('الترتيب', 'Standings')}</span>
             </button>
             <button type="button" onClick={() => { setSidebarOpen(false); window.location.assign('/news'); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
@@ -1943,14 +1948,9 @@ export default function FootPlayChat() {
                   className="rounded-lg border border-emerald-400/25 px-3 py-2 text-start text-xs font-bold text-white hover:bg-emerald-700/40">{choice.title}</button>)}
               </div>
             )}
-            <button type="button" onClick={() => { setSidebarOpen(false); setShowStandings(true); }}
+            <button type="button" onClick={() => { setSidebarOpen(false); void sendMessage('اعرض مكتبة التمارين'); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
-              <AppIcon name="chart" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('الترتيب', 'Standings')}</span>
-            </button>
-            <button type="button" onClick={() => { setSidebarOpen(false); setShowLiveScores(true); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
-              <AppIcon name="pitch" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('مباشر', 'Live')}</span>
-              <span className="mr-auto w-1.5 h-1.5 rounded-full bg-gray-300" aria-hidden="true"/>
+              <AppIcon name="activity" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('التمارين', 'Training')}</span>
             </button>
           </div>
         </div>

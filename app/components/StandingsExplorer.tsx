@@ -12,6 +12,19 @@ import LeagueDashboard from './LeagueDashboard';
 import OtherSportsRankings from './OtherSportsRankings';
 import { footballNameInArabic } from '../../lib/football-names-ar';
 
+const featured = ['ksa.1', 'ksa.2', 'eng.1', 'esp.1', 'ita.1', 'fra.1', 'ger.1'];
+const remaining = Object.entries(COMPETITIONS).filter(([code]) => !featured.includes(code));
+const sections = [
+  ['senior','السعودية · الفريق الأول','Saudi Arabia · Men'],
+  ['women','السعودية · السيدات','Saudi Arabia · Women'],
+  ['youth','السعودية · الفئات السنية','Saudi Arabia · Youth'],
+  ['girls','السعودية · الفتيات','Saudi Arabia · Girls'],
+  ['academy','السعودية · الواعدين والبراعم','Saudi Arabia · Grassroots'],
+  ['club','بطولات الأندية','Club competitions'],
+  ['national','بطولات المنتخبات','International competitions'],
+] as const;
+const hasMatches = (code:string) => Boolean(domestic[code] || COMPETITIONS[code]?.saffFixtures);
+
 export default function StandingsExplorer({ isDark = true, language = 'ar', showAttribution = true }: { isDark?: boolean; language?: AppLanguage; showAttribution?: boolean }) {
   const t = (ar: string, en: string) => language === 'ar' ? ar : en;
   const [league, setLeague] = useState('ksa.1');
@@ -23,7 +36,7 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
   const [showAll, setShowAll] = useState(false);
   const selectedCompetition = COMPETITIONS[league];
   useEffect(() => {
-    if (otherSports || tab === 'standings' || tab === 'fixtures') return;
+    if (otherSports || tab === 'standings' || tab === 'fixtures' || selectedCompetition?.saffId) return;
     const controller = new AbortController();
     setLeaders([]); setLeaderSource(''); setShowAll(false); setLeadersStatus('loading');
     fetch('/api/football-leaders?league=' + encodeURIComponent(league) + '&kind=' + tab, { signal: controller.signal })
@@ -50,33 +63,36 @@ export default function StandingsExplorer({ isDark = true, language = 'ar', show
           className={`rounded-xl border px-2 py-1.5 sm:py-2.5 text-xs font-bold sm:text-sm ${otherSports?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t('🏀 الرياضات الأخرى','🏀 Other sports')}</button>
       </div>
       {otherSports ? <OtherSportsRankings language={language}/> : <>
-      <div role="tablist" aria-label={t('إحصائيات كرة القدم','Football statistics')} className={domestic[league]?"grid grid-cols-4 gap-1":"grid grid-cols-3 gap-1.5"}>
+      <div role="tablist" aria-label={t('إحصائيات كرة القدم','Football statistics')} className={selectedCompetition?.saffId?"grid grid-cols-2 gap-2":hasMatches(league)?"grid grid-cols-4 gap-1":"grid grid-cols-3 gap-1.5"}>
         {([
           ['standings','الترتيب','Standings'],
           ['fixtures','المباريات','Matches'],
           ['goals','الهدافين','Top scorers'],
           ['assists','صناع اللعب','Top assists']
-        ] as const).filter(([id])=>id!=='fixtures'||domestic[league]).map(([id,ar,en]) =>
+        ] as const).filter(([id])=>id==='standings'||(id==='fixtures'?hasMatches(league):!selectedCompetition?.saffId)).map(([id,ar,en]) =>
           <button key={id} role="tab" type="button" aria-selected={tab===id} onClick={()=>{setTab(id);setShowAll(false);}}
             className={`min-h-8 sm:min-h-10 rounded-lg border px-1 py-1 sm:py-2 text-xs font-bold ${tab===id?'border-emerald-600 bg-emerald-700 text-white':'border-emerald-700/30'}`}>{t(ar,en)}</button>)}
       </div>
       <label className="block text-sm font-bold">
         {t('اختر البطولة', 'Choose a competition')}
-        <select value={league} onChange={event => {setLeague(event.target.value); if(tab==='fixtures'&&!domestic[event.target.value])setTab('standings')}}
+        <select value={league} onChange={event => {setLeague(event.target.value); if((tab==='fixtures'&&!hasMatches(event.target.value)) || (COMPETITIONS[event.target.value]?.saffId && tab!=='fixtures'))setTab('standings')}}
           className={`mt-1 block w-full p-2 sm:p-3 rounded-xl border ${isDark ? 'bg-[#1a1c1e] text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'}`}>
-          {(['club', 'national'] as const).map(kind => (
-            <optgroup key={kind} label={kind === 'club' ? t('بطولات الأندية', 'Club competitions') : t('بطولات المنتخبات', 'International competitions')}>
-              {Object.entries(COMPETITIONS).filter(([, competition]) => competition.kind === kind).map(([code, competition]) => (
+          <optgroup label={t('الدوريات الرئيسية', 'Featured leagues')}>
+            {featured.map(code => <option key={code} value={code}>{COMPETITIONS[code][language]}</option>)}
+          </optgroup>
+          {sections.map(([section,ar,en]) => (
+            <optgroup key={section} label={t(ar,en)}>
+              {remaining.filter(([, competition]) => (competition.saudiSection ?? competition.kind) === section).map(([code, competition]) => (
                 <option key={code} value={code}>{competition[language]}</option>
               ))}
             </optgroup>
           ))}
         </select>
       </label>
-      {domestic[league] && (tab==='fixtures'||tab==='standings') &&
+      {hasMatches(league) && (tab==='fixtures'||tab==='standings') &&
         <LeagueFixtures key={league+tab} league={league} ar={language==='ar'} dark={isDark} compact={tab==='standings'} open={()=>setTab('fixtures')}/>}
       {tab === 'fixtures' ? null : tab === 'standings' ? <>
-        <p className="text-xs text-gray-500 leading-relaxed">{t('الترتيب حسب آخر موسم متاح، ويعرض مجموعات بطولات المنتخبات والتصفيات.', 'Standings use the latest available season and show competition groups.')}</p>
+        {!selectedCompetition?.saffId && <p className="text-xs text-gray-500 leading-relaxed">{t('الترتيب حسب آخر موسم متاح، ويعرض مجموعات بطولات المنتخبات والتصفيات.', 'Standings use the latest available season and show competition groups.')}</p>}
         {selectedCompetition?.searchOnly && !selectedCompetition.standingsSource ? (
           <section className={`rounded-xl border p-3 space-y-2 ${isDark?'border-emerald-900 bg-[#111b16]':'border-emerald-200 bg-emerald-50'}`}>
             <h2 className="text-sm font-bold">{selectedCompetition[language]}</h2>

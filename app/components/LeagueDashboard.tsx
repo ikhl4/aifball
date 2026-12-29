@@ -28,6 +28,7 @@ interface StandingTeam {
   id: string;
   position: number | null;
   name: string;
+  nameEn?: string;
   logo: string | null;
   played: number | null;
   won: number | null;
@@ -44,6 +45,7 @@ interface StandingTeam {
 interface StandingGroup {
   id: string;
   name: string;
+  nameEn?: string;
   rows: StandingTeam[];
 }
 
@@ -364,6 +366,7 @@ function normalizeTeam(
       firstValue(item, ['rank', 'position', 'pos', 'place'])
     ),
     name,
+    nameEn: cleanText(textValue(item.nameEn)),
     logo: safeImageUrl(
       firstValue(item, [
         'logo',
@@ -455,7 +458,7 @@ function normalizeResponse(
   let groups: StandingGroup[] = (
     Array.isArray(root.groups) ? root.groups : []
   )
-    .map((value, index) => {
+    .map((value, index): StandingGroup | null => {
       const group = asRecord(value);
       if (!group) return null;
 
@@ -464,6 +467,7 @@ function normalizeResponse(
 
       return {
         id: textValue(group.id) || `group-${index + 1}`,
+        nameEn: cleanText(textValue(group.nameEn)),
         name: cleanText(textValue(group.name)) || `Group ${index + 1}`,
         rows,
       };
@@ -491,7 +495,7 @@ function normalizeResponse(
   return {
     groups,
     source: textValue(root.source) || null,
-    sourceUrl: /^https:\/\/(?:www\.)?saff\.com\.sa\/championship\.php\?id=\d+(?:&type=all)?$/.test(textValue(root.sourceUrl)) ? textValue(root.sourceUrl) : null,
+    sourceUrl: /^https:\/\/(?:www\.)?saff\.com\.sa\/(?:championship\.php\?id=\d+(?:&type=all)?|Championships\/live-\d+)$/.test(textValue(root.sourceUrl)) ? textValue(root.sourceUrl) : null,
     season:
       root.season == null
         ? null
@@ -574,6 +578,7 @@ function displayTeamName(
   lang: ChatLanguage,
   source: string | null
 ): string {
+  if (source === 'SAFF') return lang === 'en' && team.nameEn ? team.nameEn : team.name;
   if (lang === 'en') return team.name;
 
   if (
@@ -916,7 +921,7 @@ export default function LeagueDashboard({
           <span>
             {t.source}:{' '}
             <bdi dir="ltr">
-              {result?.sourceUrl ? <a href={result.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">الاتحاد السعودي لكرة القدم</a> : result?.source ||
+              {result?.sourceUrl ? <a href={result.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{isArabic ? 'الاتحاد السعودي لكرة القدم' : 'Saudi Arabian Football Federation'}</a> : result?.source ||
                 (loading
                   ? t.checking
                   : t.unavailable)}
@@ -939,32 +944,44 @@ export default function LeagueDashboard({
               : 'border-gray-200'
           }`}
         >
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {groups.map((group) => (
-              <button
-                type="button"
-                key={group.id}
-                onClick={() =>
-                  setSelectedGroup(group.id)
-                }
-                aria-pressed={
-                  activeGroup?.id === group.id
-                }
-                className={`flex-shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  activeGroup?.id === group.id
-                    ? 'bg-[#1D6B35] text-white'
-                    : isDark
-                      ? 'bg-white/5 text-gray-300 hover:bg-white/10'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                {displayGroupName(
-                  group.name,
-                  lang
-                )}
-              </button>
-            ))}
-          </div>
+          {groups.length > 5 ? (
+            <label className="flex items-center gap-3 text-sm font-bold">
+              {t.group}
+              <select aria-label={t.group} className={`min-w-0 flex-1 rounded-xl border p-2 text-sm ${isDark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}
+                value={activeGroup?.id} onChange={e => setSelectedGroup(e.target.value)}>
+                {groups.map(group => <option key={group.id} value={group.id}>
+                  {displayGroupName(lang === 'en' && group.nameEn ? group.nameEn : group.name, lang)}
+                </option>)}
+              </select>
+            </label>
+          ) : (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {groups.map((group) => (
+                <button
+                  type="button"
+                  key={group.id}
+                  onClick={() =>
+                    setSelectedGroup(group.id)
+                  }
+                  aria-pressed={
+                    activeGroup?.id === group.id
+                  }
+                  className={`flex-shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                    activeGroup?.id === group.id
+                      ? 'bg-[#1D6B35] text-white'
+                      : isDark
+                        ? 'bg-white/5 text-gray-300 hover:bg-white/10'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  {displayGroupName(
+                    lang === 'en' && group.nameEn ? group.nameEn : group.name,
+                    lang
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
