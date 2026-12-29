@@ -1583,7 +1583,7 @@ export default function FootPlayChat() {
       renderFrame = 0;
       if (!ownsView()) { finishPaint?.(); return; }
       const target = latest[latest.length - 1];
-      // At most one React pass per two 60Hz frames for bursts, never wait
+      // At most one React pass per ~40ms for bursts, never wait
       // for a second network packet to paint the initial words.
       if (!painted || now - lastPaint >= 39 || !visualTarget.startsWith(painted)) {
         painted = nextReplyFrame(painted, visualTarget, reduced || document.hidden);
@@ -1598,7 +1598,7 @@ export default function FootPlayChat() {
     const update = (content: string, elapsed?: number, replace = false) => {
       latest = [...base, { ...latest[latest.length - 1], content, thinkingTime: elapsed }];
       visualTarget = visibleAnswer(content,query,elapsed===undefined);
-      if ((replace && painted.trim()) || !visualTarget.startsWith(painted)) {
+      if ((replace && painted.length > 0) || !visualTarget.startsWith(painted)) {
         // A correction must immediately invalidate every queued preview.
         if (renderFrame) window.cancelAnimationFrame(renderFrame);
         renderFrame = 0;
@@ -1824,7 +1824,6 @@ export default function FootPlayChat() {
   };
 
   const openSession = (session: ChatSession) => {
-    followTail.current = true;
     const latest = sessionsRef.current.find(item => item.id === session.id) || session;
     const runningHere = activeRequestSession.current === session.id &&
       activeRequest.current && !activeRequest.current.signal.aborted;
@@ -2058,7 +2057,7 @@ export default function FootPlayChat() {
             <button
               type="button"
               key={session.id}
-              onClick={() => openSession(session)}
+              onClick={() => { followTail.current = true; openSession(session); }}
               className={`w-full text-start p-3 rounded-xl cursor-pointer text-xs truncate transition border ${
                 isDarkMode
                   ? 'bg-white/5 hover:bg-white/10 text-gray-300 border-transparent'

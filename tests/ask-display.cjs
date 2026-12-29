@@ -36,6 +36,8 @@ test('no raw attribution or partial markdown link while packets arrive',()=>{
     assert.doesNotMatch(txt,/\[|https|365|example/);
     assert.equal((txt.match(/\*\*/g)??[]).length%2,0);
   }
+  assert.equal(visibleAnswer('سجل 3 أهداف، وفق [365','',true),'سجل 3 أهداف');
+  assert.equal(visibleAnswer('هذا يعتمد على التوافق','',true),'هذا يعتمد على التوافق');
   assert.equal(visibleAnswer('جواب\n| البطولة | الأه','',true),'جواب');
   assert.equal(visibleAnswer('سجل 8 أهداف.\nالمصدر: [المو','',true),'سجل 8 أهداف.');
 });

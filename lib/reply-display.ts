@@ -1,25 +1,25 @@
 // Formatting is a view of an answer, not evidence. Keep the verified original
 // for corrections, explicit source requests and structured match widgets.
 export const wantsReferences = (q = '') =>
-  /(?:^|\s)(?:[وفب]?(?:ال)?(?:مصادر|مصدر)(?:كم|ك|ه|ها)?|من وين (?:جبت|المعلومه|المعلومة)|من وين جبتها|من وين جبت الكلام|من وين جبت هالكلام|روابط|الرابط|رابط|المراجع|توثيق|المصادر|المصدر)(?=$|[\s؟?.,،])|\b(?:cite|citations?|sources?|references?|links?|urls?)\b/i.test(q.normalize('NFKD').replace(/[\p{M}ـ]/gu,''))
+  /(?:^|\s)(?:[وفب]?(?:ال)?(?:مصادر|مصدر)(?:كم|ك|ه|ها)?|من (?:وين|فين) (?:جبت(?:ها)?|المعلومه|المعلومة)|روابط|الرابط|رابط|المراجع|توثيق)(?=$|[\s؟?.,،])|\b(?:cite|citations?|sources?|references?|links?|urls?)\b/i.test(q.normalize('NFKD').replace(/[\p{M}ـ]/gu,''))
   && !/بدون|دون ذكر|لا تذكر|no (?:links|sources)|without/i.test(q);
 
 const presentation = '\nعرض الجواب النهائي فقط: تحقّق داخلياً من المعلومة وتاريخها كما سبق. ابدأ بالإجابة مباشرة ولا تعرض أسماء منصات البيانات أو إحالات أو روابط استشهاد أو قائمة مراجع في النص أو الجدول، حتى لو طلبت تعليمات التحقق إرفاقها. حافظ على تاريخ التغطية وأي نقص أو خلاف مؤثر بصياغة مختصرة، ولا تتظاهر باكتمال البيانات. لا تغيّر وسوم العرض وحقول البطاقات والوسائط.';
 export function answerPresentation(q:string) {return wantsReferences(q)?'':presentation;}
 
-const providers = /\b(?:365\s*scores?|fot\s*mob|sofa\s*score|usa\s*today|espn(?:\s*fc)?|opt[aA](?:\s*analyst)?|transfermarkt|fbref|whoscored|soccerway|wikipedia|flashscore|capology|the athletic|sky sports|bbc sport|statsbomb|fifa\.com|uefa\.com)\b|فوت\s*موب|سوفا\s*سكور|ترانسفير ماركت|ويكيبيديا|اوبتا|أوبتا/gi;
+const providers = /\b(?:365\s*scores?|fot\s*mob|sofa\s*score|usa\s*today|espn(?:\s*fc)?|opta(?:\s*analyst)?|transfermarkt|fbref|whoscored|soccerway|wikipedia|flashscore|capology|the athletic|sky sports|bbc sport|statsbomb|fifa\.com|uefa\.com)\b|فوت\s*موب|سوفا\s*سكور|ترانسفير ماركت|ويكيبيديا|اوبتا|أوبتا/gi;
 const sourceHeading = /^(?:#{1,6}\s*)?(?:[-*•]\s*)?[*_ ]*(?:(?:ال)?(?:مصدر|مصادر|مراجع)(?:\s+(?:المباشر[ةه]?|المستخدم[ةه]?|الرئيسي|الرسمي[ةه]?|البيانات|الارقام|الإحصائيات))?|(?:direct |data )?(?:sources?|references?|citations?))[*_ ]*(?:[:：\-–—]|$)/i;
 const media = /(?:youtu\.be\/|youtube\.com\/|\.(?:png|jpe?g|gif|webp|avif|svg|mp4)(?:[?#]|$))/i;
 const marker='\u0001';
 function plainLine(line:string, live:boolean):string {
-  if(!line || !line.trim())return line;
+  if(!line.trim())return line;
   // Keep incomplete links invisible between SSE packets. No partial URL or label.
   if(live){
     // Don't flash a half-built row or emphasis delimiter as literal Markdown.
     if(/^\s*\|/.test(line) && !/\|\s*$/.test(line))return '';
     if((line.match(/\*\*/g)?.length ?? 0)%2)line=line.slice(0,line.lastIndexOf('**'));
-    line=line.replace(/(?:[،,]\s*)?(?:وفق(?:ً?ا)?|بحسب|حسب|according to)\s+(?:(?:تقرير|موقع|منصة|بيانات)\s+)?[\w .-]{0,40}$/i,'');
     line=line.replace(/!?\[[^\]\n]{0,240}(?:\](?:\([^)]*)?)?$|(?:^|\s)(?:h|ht|htt|https?:?\/?\/?)$/i,'');
+    line=line.replace(/(?:^|[،,\s])\s*(?:وفق(?:ً?ا)?|بحسب|حسب|according to)(?:\s+|$)(?:(?:تقرير|موقع|منصة|بيانات)\s+)?[\w .-]{0,40}$/i,'');
   }
   if(sourceHeading.test(line)){
     // Never take a dot in a hostname for the end of an attribution.
