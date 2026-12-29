@@ -37,11 +37,14 @@ const leads=[
  ['profile','معلومات عن نادي'],
  ['rank','ما ترتيب فريق'],
  ['stats','إحصائيات نادي'],
+ ['points','كم عدد نقاط'],
+ ['scored','كم هدف سجل'],
+ ['conceded','كم هدف استقبل'],
  ['next','متى مباراة'],
  ['last','نتيجة آخر مباراة'],
 ] as const;
 type Kind=typeof leads[number][0];
-type FanTurn={club:Club;kind:Kind;query:string;today:boolean};
+type FanTurn={club:Club;kind:Kind;query:string;today:boolean;season?:string};
 function intent(s:string):Kind|undefined {
   if(/^(?:وش|ايش) (?:صاير|صار)(?: (?:ووش |وش |و ?)ما ?صار)?$/.test(s))return 'news';
   if(/^(?:(?:وش|ايش|شلون|ش|وش هي|وش اخر|وش جديد|وش هي اخر|اخر|جديد|ايش اخر) )?(?:ال)?(?:علوم|علومه|علومهم|اخبار|اخباره|اخبارهم|مستجدات|مستجداته|جديده|جديدهم|هرجه|سالفه|وضع|وضعه|حال|احوال|احواله|جديد|صار|صاير|قايلين|مسوي|مسوين|سوا|سوي|مستجد)$/.test(s))return 'news';
@@ -50,13 +53,23 @@ function intent(s:string):Kind|undefined {
   if(/^(?:معلومات|معلوماته|معلومه|نبذه|تعريف|من هو|وش هو|عرفني|كلمني|علمني|حدثني|تكلم|سولف لي|وش تعرف|منهو|مين هو|وش قصه|وش قصته|معلومات عامه|اهم المعلومات|معلومات بسيطه|وش عندك|معلومات سريعه)$/.test(s))return 'profile';
   if(/^(?:(?:وش|ايش|كم|وين|ما|ماهو|وش هو|وش صار) )?(?:ال)?(?:ترتيب|ترتيبه|ترتيبهم|مركز|مركزه|مرتبته)(?: بالدوري| في الدوري| كم)?$/.test(s)||/^(?:بكم|وينه بالدوري|وين بالدوري|وين واصل بالدوري|اي مركز|المركز كم|كم ترتيبه|كم مركزه|باي مركز|وينه بالترتيب)$/.test(s))return 'rank';
   if(/^(?:(?:وش|ايش|كم|كيف|ابرز|اهم) )?(?:ال)?(?:احصا(?:ءات|يي?ات)(?:ه|هم)?|ارقام|ارقامه|ارقامهم)$/.test(s))return 'stats';
+  if(/^(?:كم (?:عدد )?(?:نقطه|نقاط|نقاطه|نقاطهم|عنده نقاط|عنده نقطه|نقطه عنده|نقطه عندهم|له نقطه|له من نقطه|نقطه له|جمع من نقطه|جمع نقطه|حصد نقطه|رصيده من النقاط)|(?:عدد )?نقاط(?:ه|هم)?(?: كم)?)$/.test(s))return 'points';
+  if(/^(?:كم (?:هدف )?(?:سجل|سجلوا|جاب|جابوا)(?: هدف)?|كم اهدافه|عدد اهدافه)$/.test(s))return 'scored';
+  if(/^(?:كم (?:هدف )?(?:استقبل|استقبلوا|دخل عليه|دخل عليهم)(?: هدف)?|كم عليه من هدف|كم هدف عليه|كم هدف عليهم)$/.test(s))return 'conceded';
   if(/^(?:متي يلعب|متي يلعبون|متي بيلعب|متي لعبه|متي مباراه|متي مباراته|متي مباراتهم|مباراته الجايه|مباراه الجايه|متي مباراه الجايه|متي مباراته الجايه|متي الجايه|مع مين يلعب|مين خصمه الجاي|متي مباراه القادمه|متي مباراته القادمه|متي يلعب المره الجايه|متي مباراه القادمه)$/.test(s))return 'next';
   if(/^(?:وش سوي باخر مباراه|وش سوا باخر مباراه|نتيجه اخر مباراه|اخر مباراه|كم انتهت اخر مباراه|كم كانت اخر مباراه|وش نتيجه اخر مباراه|اخر مباراه كم انتهت)$/.test(s))return 'last';
 }
 
-function make(club:Club,kind:Kind,today=false):FanTurn {
+// Keep a season on the structured turn and in the canonical question. The
+// browser sends the latter to the API, which parses it again independently.
+function seasonal(kind:Kind) {
+  return kind==='rank'||kind==='stats'||kind==='points'||kind==='scored'||kind==='conceded';
+}
+function make(club:Club,kind:Kind,today=false,season?:string):FanTurn|undefined {
+  if((today && kind!=='news') || (season && !seasonal(kind)))return;
   const prefix=leads.find(pair=>pair[0]===kind)![1];
-  return {club,kind,today,query:prefix+' '+club.name+(kind==='next'?' القادمة':today?' اليوم':'')};
+  const suffix=kind==='next'?' القادمة':today?' اليوم':season?' '+season:'';
+  return {club,kind,today,season,query:prefix+' '+club.name+suffix};
 }
 
 // Only a user question with a known topic can supply an omitted subject.
@@ -64,25 +77,36 @@ function make(club:Club,kind:Kind,today=false):FanTurn {
 export function fanTurn(input:string,previous=''):FanTurn|undefined {
   if(typeof input!=='string' || !input || input.length>155 || /[<>\n]/.test(input))return;
   // Voice dictation can echo «الهلال، الهلال السعودي» before the qualifier.
-  const raw=normalize(input).replace(/^ال([^ ]{3,}) ال\1(?= |$)/,'ال$1')
+  const raw=normalize(input).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/^ال([^ ]{3,}) ال\1(?= |$)/,'ال$1')
     .replace(/^برشلونه برشلونه (?:ال)?اسباني$/,'برشلونه الاسباني').replace(/^(?:طيب )?ووش /,'وش ').replace(/^(?:بشكل عام |عموما )/,'');
   const swap=/^(?:طيب |زين |تمام )?(?:و(?!ش|ين|شوف)|وش عن |ماذا عن |اقصد |لا اقصد |لا قصدي |قصدي )/.test(raw);
   const q=raw.replace(/^(?:طيب|زين|تمام|ايه|نعم|اي) /,'').replace(/^(?:لا )?(?:قصدي|اقصد|ماذا عن|وش عن) /,'')
-    .replace(/^و(?=ال|برشل|برشا|برسا|ليفربول|كم |متي |اخر |ايش |اخبار|احصا|ارقام|ترتيب|مبارا|نتيجه|وش )/,'').trim()
+    .replace(/^و\s+(?=\S)/,'')
+    .replace(/^و(?=ال|برشل|برشا|برسا|ليفربول|كم |نقاط|متي |اخر |ايش |اخبار|احصا|ارقام|ترتيب|مبارا|نتيجه|وش )/,'').trim()
     .replace(/^(?:ممكن|لو سمحت|تكفي|بالله) /,'')
     .replace(/^(?:ودي اعرف|ابي اعرف|ابغي اعرف|ودي|ابي|ابغي|ابغ|عطني|اعطني|عطيني|اعطيني|هات|ورني|جب لي|جيب لي|ابغالي) (?:لي )?/,'')
     .replace(/^اليوم (?=وش |اخبار |علوم )(.+)$/,'$1 اليوم')
     .replace(/^(?:بسرعه|باختصار|بالله) /,'').replace(/ (?:وبشكل عام|بالله|بسرعه|باختصار|بشكل سريع|بشكل عام|الحين|حاليا|الان|اللحين|تكفي)$/,'');
   if(!q)return;
   const today=/(?:^| )اليوم$/.test(q);
-  const words=q.replace(/ اليوم$/,'').split(' ');
+  const period=q.match(/(?:^| )((?:موسم (?:19|20)\d{2}|(?:موسم )?(?:19|20)\d{2}[/-](?:\d{2}|\d{4}))|الموسم (?:الماضي|السابق|الحالي|اللي (?:راح|فات))|هذا الموسم|هالموسم)$/);
+  const season=period?.[1].replace(/^هالموسم$/,'هذا الموسم').replace(/^الموسم اللي (?:راح|فات)$/,'الموسم الماضي');
+  const core=period?q.slice(0,period.index).trim():q.replace(/ اليوم$/,'');
+  const leagueOnly=/(?: بالدوري| في الدوري)$/.test(core);
+  const subject=core.replace(/(?: بالدوري| في الدوري)$/,'');
+  const words=subject.split(' ');
   if(words.length>19)return;
-  const prior=()=>previous && previous.length<=155 ? fanTurn(previous) : undefined;
-  if(swap){
+  const prior=()=>typeof previous==='string' && previous ? fanTurn(previous) : undefined;
+  if(season && !subject && !leagueOnly){
     const old=prior();
-    const family=old?.club.name.split(' ')[0];
-    const correction=family && names.get(normalize(family+' '+q));
-    if(correction && old)return make(correction,old.kind,old.today);
+    return old && seasonal(old.kind) ? make(old.club,old.kind,false,season) : undefined;
+  }
+  const switched=swap ? prior() : undefined;
+  if(switched && !leagueOnly){
+    const family=switched.club.name.split(' ')[0];
+    const correction=names.get(normalize(family+' '+subject));
+    if(correction)return make(correction,switched.kind,today||switched.today,season??switched.season);
   }
   // Use complete aliases. Extra words have to be an understood request;
   // "الاتحاد الليبي" cannot be reduced to "الاتحاد".
@@ -94,17 +118,19 @@ export function fanTurn(input:string,previous=''):FanTurn|undefined {
       const left=words.slice(0,i).join(' ').replace(/(?:^| )(?:عن|علي|مع|عند|في|ل|حق|لنادي|نادي|لفريق|فريق|بنادي|بفريق|حول)(?: (?:نادي|فريق))?$/,'').trim();
       const right=words.slice(k).join(' ');
       const ask=(left+' '+right).trim();
-      const old=swap&&!ask ? prior() : undefined;
+      const old=switched;
       const kind=ask?intent(ask):old?.kind??'profile';
-      if(!kind || (today && kind!=='news') || (!ask && !swap && q!==span && !/^(?:نادي|فريق) /.test(q)))continue;
+      if(!kind || (leagueOnly && !seasonal(kind)) || (!ask && !swap && subject!==span && !/^(?:نادي|فريق) /.test(q)))continue;
       if(!ask && ['هلال','اتحاد'].includes(span) && !swap && !/^نادي /.test(q))continue;
-      return make(team,kind,today||Boolean(old?.today));
+      // A switch must never turn an unrecognised scoped request into a club bio.
+      if(swap && !ask && previous && !old)return;
+      return make(team,kind,today||Boolean(!ask && old?.today),season??(seasonal(kind)?old?.season:undefined));
     }
   }
-  const kind=intent(words.join(' '));
-  if(!kind||!previous||(today&&kind!=='news'))return;
-  const old=prior();
-  if(old)return make(old.club,kind,today);
+  const kind=intent(subject);
+  if(!kind||!previous||(leagueOnly&&!seasonal(kind)))return;
+  const old=switched??prior();
+  if(old)return make(old.club,kind,today,season??(seasonal(kind)?old.season:undefined));
 }
 
 export function fanGuide(turn:FanTurn,riyadh:string) {
@@ -115,7 +141,10 @@ export function fanGuide(turn:FanTurn,riyadh:string) {
     (turn.today?'اقتصر على ما ثبت اليوم.':'ابدأ بآخر 48 ساعة، وعند الحاجة ارجع لأسبوع بحد أقصى وبيّن التاريخ.')+
     ' إن تعذّر تأكيد خبر حديث قل ذلك مباشرة بلا اختلاق.';
   if(turn.kind==='profile')return '\n'+who+brief+' عرّف بالنادي في جملتين عن مقره وبطولته وأبرز ما يميزه. تحقّق من أي معلومة متغيرة قبل ذكرها.';
-  return '\n'+who+(turn.kind==='stats'?'':brief);
+  const period=turn.season?' التزم بالموسم المطلوب '+turn.season+' ولا تستبدله بموسم آخر.':'';
+  const metric=['points','scored','conceded'].includes(turn.kind)
+    ?' أجب بالرقم المطلوب في الدوري المحلي فقط، مع اسم الدوري والموسم وعدد المباريات. لا تخمّن الرقم إذا لم يتأكد.':'';
+  return '\n'+who+(turn.kind==='stats'?'':brief)+period+metric;
 }
 
 // In an open question keep the user's entire text ("وش صار على صفقة الاتحاد؟").
