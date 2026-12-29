@@ -52,7 +52,7 @@ function MatchScore({ match, language }: { match: AppleMatch; language: ScoresLa
       {ranked && <span className="block font-bold">{language === "en" ? match.englishName || match.name : match.name}</span>}
       {match.sides.map((side, index) => (
         <span key={index} className="flex items-center justify-between gap-3">
-          <span className="min-w-0 break-words" dir="auto">{ranked && side.rank != null && <bdi className="me-2">{side.rank}</bdi>}{language === "en" ? side.englishName || side.name : side.name}{match.format === 'fight' && side.winner && <span className="ms-2 text-emerald-600">{choose(language, 'فائز', 'Winner')}</span>}</span>
+          <span className="min-w-0 break-words" dir="auto">{ranked && side.rank != null && <bdi className="me-2">{side.rank}</bdi>}{language === "en" ? side.englishName || side.name : side.name}{(match.format === 'fight' || match.format === 'tennis') && side.winner && <span className="ms-2 text-emerald-600">{choose(language, 'فائز', 'Winner')}</span>}</span>
           {match.format === 'tennis' ? (
             <span dir="ltr" aria-label={choose(language, 'أشواط كل مجموعة', 'Games per set')} className="flex shrink-0 gap-1 tabular-nums">
               {side.periods.map(period => <span key={period.index} className="min-w-6 rounded bg-gray-400/15 px-1 text-center">{period.score}</span>)}
@@ -121,7 +121,10 @@ function MatchDetails({ eventId, live, tennis, language }: { eventId: string; li
 export default function AppleSportsCenter({ isDark, language }: { isDark: boolean; language: ScoresLanguage }) {
   const t = (ar: string, en: string) => choose(language, ar, en);
   const [sport, setSport] = useState<Exclude<AppleSport, 'football'>>('basketball');
-  const [date, setDate] = useState(0);
+  const [date, setDate] = useState<number | 'recent'>(0);
+  const dayFormat = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en-GB', {
+    timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric',
+  });
   const [liveOnly, setLiveOnly] = useState(false);
   const [competition, setCompetition] = useState('all');
   const [schedule, setSchedule] = useState<AppleSchedule>();
@@ -149,6 +152,7 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [sport, date, language]);
 
+  const unavailable = schedule?.failed.some(name => competition === 'all' || name === appleCompetitionNames[competition]);
   const matches = (schedule?.matches ?? []).filter(match =>
     (competition === 'all' || competition === match.competition) && (!liveOnly || match.status === 'live'));
   const surface = isDark ? 'bg-emerald-950/60' : 'bg-white';
@@ -160,6 +164,7 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
       <div role="group" aria-label={t('الرياضات الأخرى', 'Other sports')} className="flex flex-wrap gap-2">
         {sports.map(item => <button type="button" key={item.id} aria-pressed={sport === item.id} className={button(sport === item.id)} onClick={() => {
           if (item.id === sport) return;
+          if (date === 'recent') setDate(0);
           setSport(item.id); setCompetition('all'); setLiveOnly(false); setSchedule(undefined); setSelected(undefined); setFailed(false);
         }}>{t(item.label, item.en)}</button>)}
       </div>
@@ -168,6 +173,10 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
           if (item.value === date) return;
           setDate(item.value); setLiveOnly(false); setSchedule(undefined); setSelected(undefined); setFailed(false);
         }}>{t(item.label, englishDates[index])}</button>)}
+        {sport === 'tennis' && <button type="button" aria-pressed={date === 'recent'} className={button(date === 'recent')} onClick={() => {
+          if (date === 'recent') return;
+          setDate('recent'); setLiveOnly(false); setSchedule(undefined); setSelected(undefined); setFailed(false);
+        }}>{t('آخر النتائج', 'Latest results')}</button>}
         {date === 0 && <button type="button" aria-pressed={liveOnly} className={button(liveOnly)} onClick={() => setLiveOnly(!liveOnly)}>{t('مباشر الآن', 'Live now')}</button>}
       </div>
       <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -180,14 +189,19 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
       <p className="text-xs opacity-70">{t('توقيت الرياض', 'Riyadh time')}{date === 0 ? t(' · تحديث كل ٣٠ ثانية', ' · Refreshes every 30 seconds') : ''}</p>
         <div className="space-y-2">
           {failed && <p role="status">{schedule ? t('تعذّر التحديث. تظهر آخر بيانات وصلت.', 'Could not refresh scores. Showing the last available data.') : t('تعذّر جلب النتائج الآن.', 'Scores are temporarily unavailable.')}</p>}
-          {!!schedule?.failed.length && <p role="status" className="text-sm opacity-80">{t('تعذّر تحميل بعض البطولات.', 'Some competitions could not be loaded.')}</p>}
+          {!!schedule?.failed.length && (sport !== 'tennis' || unavailable) && <p role="status" className="text-sm opacity-80">{sport === 'tennis' ? t('تغطية التنس غير مكتملة حاليًا.', 'Tennis coverage is currently incomplete.') : t('تعذّر تحميل بعض البطولات.', 'Some competitions could not be loaded.')}</p>}
           {!schedule && !failed && <p role="status">{t('جارٍ جلب المباريات…', 'Loading matches…')}</p>}
-          {schedule && !matches.length && <p role="status">{liveOnly ? t('ما ظهر لقاء جارٍ في البيانات المتاحة.', 'No live events in the available data.') : t('لا توجد مباريات لهذه الفترة في البيانات المتاحة.', 'No events for this period in the available data.')}</p>}
+          {schedule && !matches.length && sport === 'tennis' && !unavailable && (
+            <p role="status" className="text-sm">{liveOnly ? t('لا توجد مباريات تنس مباشرة الآن.', 'No tennis matches are live now.') :
+              date === 'recent' ? t('لا توجد نتائج مكتملة متاحة لهذا الاختيار.', 'No completed results available for this selection.') :
+              t('لا توجد مباريات تنس مدرجة لهذا اليوم. جرّب «آخر النتائج».', 'No tennis matches listed for this day. Try Latest results.')}</p>
+          )}
+          {schedule && sport !== 'tennis' && !matches.length && <p role="status">{liveOnly ? t('ما ظهر لقاء جارٍ في البيانات المتاحة.', 'No live events in the available data.') : t('لا توجد مباريات لهذه الفترة في البيانات المتاحة.', 'No events for this period in the available data.')}</p>}
           {matches.map(match => (
             <article key={match.id} className={`overflow-hidden rounded-2xl ${surface} ${border}`}>
               <button type="button" aria-expanded={selected === match.id} onClick={() => setSelected(selected === match.id ? undefined : match.id)} className="block w-full space-y-1.5 p-4 text-start">
                 <span className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-80">
-                  <span>{competitionName(language, match.competition)}</span>
+                  <span>{competitionName(language, match.competition)}{date === 'recent' && ' · ' + dayFormat.format(new Date(match.start))}</span>
                   <span className={match.status === 'live' ? 'font-bold text-emerald-600' : ''}>
                     {language === 'ar' ? match.statusLabel ?? statusNames[match.status] : englishStatus[match.status]}
                     {match.status === 'scheduled' && ` · ${match.timeTbd ? t('الوقت غير محدد', 'Time to be confirmed') : timeFormat.format(new Date(match.start))}`}
@@ -195,9 +209,17 @@ export default function AppleSportsCenter({ isDark, language }: { isDark: boolea
                     {match.status === 'live' && match.clock && <> · <bdi>{match.clock}</bdi></>}
                   </span>
                 </span>
+                {match.format === 'tennis' && match.sides.length > 0 && <span className="block text-sm font-semibold text-emerald-600" dir="auto">
+                  {language === 'en' ? match.englishName || match.name : match.name}
+                </span>}
                 <MatchScore match={match} language={language} />
               </button>
-              {selected === match.id && <MatchDetails key={match.id} eventId={match.id} live={match.status === 'live'} tennis={sport === 'tennis'} language={language} />}
+              {selected === match.id && (match.id.startsWith('espn-tennis-') ? (
+                <div className="space-y-1 border-t border-emerald-700/20 px-4 py-3 text-sm">
+                  {match.venue && <p dir="auto">{match.venue}</p>}
+                  <p>{dayFormat.format(new Date(match.start))}{!match.timeTbd && ' · ' + timeFormat.format(new Date(match.start))} · ESPN</p>
+                </div>
+              ) : <MatchDetails key={match.id} eventId={match.id} live={match.status === 'live'} tennis={sport === 'tennis'} language={language} />)}
             </article>
           ))}
         </div>
