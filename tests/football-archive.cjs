@@ -123,3 +123,15 @@ test('chat routes all six stories as verified text and preserves the original co
     assert.doesNotMatch(reply,/lookup_pending|aifball-player|هامبورغ|بويول/);
   }
 });
+
+test('archive intent and period survive across named teams, countries and age of the record',()=>{
+  const subjects=['أياكس','نادي فلامنغو','نادي شيفيلد وينزداي','منتخب كوبا','نادي شاختار','نادي كاشيوا ريسول','منتخب السعودية','المنتخب الكاميروني','نادي صنداونز','فريق المحرق البحريني','نادي الوحدات الأردني','نادي حمام الأنف التونسي'];
+  for(const name of subjects)for(const [ask,kind] of [['تشكيلة','xi'],['قائمة','squad'],['من مدرب','coach'],['من كان حارس','position'],['من كان ظهير','position'],['قائد','position']]){
+    for(const date of ['١٩٩١','1996/97','١٩٨٨-١٩٨٩','٢٠٠٧/٢٠٠٨','1970']){
+      const q=ask+' '+name+' سنة '+date,t=turn(q);
+      assert.equal(t?.kind,kind,q);
+      assert.ok(t.query.includes(name)&&t.period&&rules(t).includes(t.period),q);
+      assert.equal(answer(t),undefined,q);
+    }
+  }
+});

@@ -11,7 +11,7 @@ export function archiveKey(value:string){
     .replace(/[؟?!.،,؛]/g,' ').replace(/[–—−]/g,'-').replace(/\s+/g,' ').trim();
 }
 const season=/\b((?:18|19|20)\d{2})(?:\s*[/⁄∕-]\s*(\d{4}|\d{2}))?\b/;
-const position=/(?:^| )(?:ال)?(?:ظهير(?:ه)?(?: (?:ال)?(?:ايمن|ايسر|يمين|يسار))?|حارس(?: مرمي)?|حراس|راس حربه|محور|صانع العاب|قلب دفاع|جناح|مهاجم|ليبرو|ارتكاز|قائد|كابتن|right[ -]back|left[ -]back|goalkeeper|captain|striker)(?= |$)/;
+const position=/(?:^| )(?:ال)?(?:ظهير(?:ه)?(?: (?:ال)?(?:ايمن|ايسر|يمين|يسار))?|حارس(?: مرمي)?|حراس|راس حربه|محور|صانع العاب|قلب دفاع|جناح|مهاجم|ليبرو|ارتكاز|قايد|كابتن|right[ -]back|left[ -]back|goalkeeper|captain|striker)(?= |$)/;
 const names=[
   ['Borussia Dortmund','بروسيا دورتموند|بروسيا دورتمند|بوروسيا دورتموند|بورسيا دورتموند|دورتموند|دورتمند|borussia dortmund|bvb'],
   ['FC Barcelona','برشلونه|البرسا|البارسا|برسا|barcelona|barca'],
@@ -43,7 +43,7 @@ function parse(input:string):ArchiveTurn|undefined {
   let kind:ArchiveKind|undefined;
   if(hasYear && position.test(q) && /(?:من |مين |منو |منهو )/.test(q) && !/اسماء|تشكيله كامله/.test(q))kind='position';
   else if(hasYear && /(?:تشكيل|قايمه|اسماء لاعب|لاعبين |لاعبو |البدلاء|بدلاء |احتياط |كتيبه|سكواد|\b(?:squad|line[ -]?up|roster|starting xi)\b)/.test(q)){
-    kind=/(?:تشكيل|اساسي|بدا|ضد |امام |مباراه|نهائي|line[ -]?up|starting xi)/.test(q)&&!/قايمه|كامل|كل اللاعبين|squad|roster/.test(q)?'xi':'squad';
+    kind=/(?:تشكيل|اساسي|بدا|ضد |امام |مباراه|نهايي|line[ -]?up|starting xi)/.test(q)&&!/قايمه|كامل|كل اللاعبين|squad|roster/.test(q)?'xi':'squad';
   }else if(hasYear && position.test(q))kind='position';
   else if(hasYear && /(?:مدرب|درب |يدرب|coach|manager)/.test(q))kind='coach';
   else if(/(?:تاسس|تاسست|تاسيس|انشئ|متي انشا|متي نشا|founded|established)/.test(q))kind='foundation';
@@ -53,8 +53,8 @@ function parse(input:string):ArchiveTurn|undefined {
   }else if(/^(?:(?:معلومات|نبذه|معلومات عامه|عرفني) (?:عن )?)?(?:نادي |فريق )?(?:جنيك البلجيكي|جينك البلجيكي|جينك|krc genk|genk)$/.test(clue.replace(/ (?:مع المصادر|بالمصادر)$/,'')))kind='profile';
   else if(/^(?:(?:ابرز |اهم )?(?:بطولات|انجازات)|اشهر لاعبي|ابرز لاعبي) (?:نادي )?.+/.test(clue)&&archiveAliases(q).length)kind=/لاعب/.test(clue)?'players':'honors';
   else if(/^(?:ديربي |الكلاسيكو |من هو بوبي تشارلتون|بوبي تشارلتون$)/.test(clue))kind=clue.startsWith('ديربي')?'derby':'profile';
-  else if(hasYear && /(?:دوري|منتخب|كاس|بطوله|مباراه|موسم|نهائي|هداف|لاعب|سجل|صنع|ديربي|توج|فاز|حقق|top scorer|cup|league|season)/.test(q))kind='history';
-  if(!kind && hasYear && /(?:^| )(?:من |وش |مين )?(?:ال)?(?:ملعب|بديل|مساعد|هداف|جوائز|رقم|حكم|قائد|اساسي|نهائي|نتيجه|بدلاء|وسط|دفاع|هجوم|مباريات|ابطال|بطل|الافضل|احصائيات|افضل|اول)(?: |$)/.test(q))kind='history';
+  else if(hasYear && /(?:دوري|منتخب|كاس|بطوله|مباراه|موسم|نهايي|هداف|لاعب|سجل|صنع|ديربي|توج|فاز|حقق|top scorer|cup|league|season)/.test(q))kind='history';
+  if(!kind && hasYear && /(?:^| )(?:من |وش |مين )?(?:ال)?(?:ملعب|بديل|مساعد|هداف|جوايز|رقم|حكم|قايد|اساسي|نهايي|نتيجه|بدلاء|وسط|دفاع|هجوم|مباريات|ابطال|بطل|الافضل|احصاييات|افضل|اول)(?: |$)/.test(q))kind='history';
   if(!kind && /^(?:قصه |مسيره |من هو |نبذه عن )?(?:السير )?(?:بوبي (?:تشارلتون|شارلتون|تشارلتن)|bobby charlton)$/.test(clue))kind='profile';
   if(!kind && /^(?:معلومات عن|نبذه عن|نبذه تاريخيه عن|من هو|من هي) (?:نادي |فريق |مدرب |اللاعب |الاسطوره |الاتحاد |المنتخب |منتخب |بطوله |دوري |ديربي )/.test(clue))kind='profile';
   if(!kind)return;
@@ -68,21 +68,21 @@ function nextQuestion(input:string,old:ArchiveTurn) {
   const previous=old.query.replace(/\s+(?:مع المصادر|بالمصادر)[؟? ]*$/,'');
   if(referenceOnly.test(q))return previous+' مع المصادر';
   const swapped=q.match(/^(?:في |موسم |سنه |عام )?((?:18|19|20)\d{2}(?:[/-](?:\d{4}|\d{2}))?)$/);
-  if(swapped&&old.period&&!/ضد |امام |نهائي|تحت |\d{1,2} [^ ]+ \d{4}/.test(archiveKey(previous))&&previous.match(new RegExp(season.source,'g'))?.length===1)
+  if(swapped&&old.period&&!/ضد |امام |نهايي|تحت |\d{1,2} [^ ]+ \d{4}/.test(archiveKey(previous))&&previous.match(new RegExp(season.source,'g'))?.length===1)
     return previous.replace(/(?:(?:عام|سنة|سنه|موسم) )?(?:18|19|20)\d{2}(?:[/-](?:\d{4}|\d{2}))?(?: ميلادي)?/, (swapped[1].length===4?'عام ':'موسم ')+swapped[1]);
   const team=clubMentions(previous);
   const id=old.entity;
   const subject=id==='Borussia Dortmund'?'بوروسيا دورتموند':id==='FC Barcelona'?'برشلونة':id==='KRC Genk'?'جينك البلجيكي':
     id==='Deutscher Fußball-Bund (DFB)'?'الاتحاد الألماني لكرة القدم':id==='Bobby Charlton'?'بوبي تشارلتون':
     id.startsWith('Revierderby')?'ديربي الرور':team.length===1?team[0].ar:'';
-  if(!subject||team.length>1||archiveAliases(previous).length>1||/قارن|مقارنه|ضد |امام |للسيدات|النساء|للشباب|تحت |رديف|نساء|ناشئين|كاس|دوري|بطوله|مباراه|نهائي|تعليمات|تجاهل/.test(archiveKey(previous)))return;
+  if(!subject||team.length>1||archiveAliases(previous).length>1||/قارن|مقارنه|ضد |امام |للسيدات|النساء|للشباب|تحت |رديف|نساء|ناشئين|كاس|دوري|بطوله|مباراه|نهايي|تعليمات|تجاهل/.test(archiveKey(previous)))return;
   const time=old.period?(old.yearOnly?' سنة ':' موسم ')+old.period:'';
   const follow=q.replace(/^(?:ابي |ابغي |عطني |اعطني |وش |مين |من |كان )+/,'').replace(/^ال/,'')
-    .replace(/^(مدرب|حارس|قائد|كابتن|هداف)(?:هم|ه|ها)$/,'$1');
-  if(old.period && /^(?:قايمه|تشكيله|تشكيل|اساسيين|بدلاء|احتياط|مدرب|حارس|هداف|قائد|كابتن|ظهير (?:ال)?(?:ايمن|ايسر)|يمين|يسار)(?: كامله| كامل)?$/.test(follow)){
+    .replace(/^(مدرب|حارس|قايد|كابتن|هداف)(?:هم|ه|ها)$/,'$1');
+  if(old.period && /^(?:قايمه|تشكيله|تشكيل|اساسيين|بدلاء|احتياط|مدرب|حارس|هداف|قايد|كابتن|ظهير (?:ال)?(?:ايمن|ايسر)|يمين|يسار)(?: كامله| كامل)?$/.test(follow)){
     const field=/^قايمه/.test(follow)?'قائمة':follow==='الاساسيين'||follow==='اساسيين'?'التشكيلة الأساسية':
       /^(?:يسار|يمين)$/.test(follow)?'ظهير '+(follow==='يسار'?'أيسر':'أيمن'):follow;
-    return field+' '+subject+time;
+    return (field==='قايد'?'قائد':field)+' '+subject+time;
   }
   if(/^متي تاسس(?:ت)?$|^تاريخ تاسيسه$/.test(follow))return 'متى تأسس '+subject;
   if(/^(?:تاريخه|قصته|وش قصته|تاريخ النادي)$/.test(follow))return 'قصة '+subject;
