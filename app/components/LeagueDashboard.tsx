@@ -572,6 +572,29 @@ function StandingBadge({ name, logo }: { name: string; logo: string | null }) {
   );
 }
 
+function StandingClub({ team, name, source, compact = false }: {
+  team: StandingTeam;
+  name: string;
+  source: string | null;
+  compact?: boolean;
+}) {
+  const badge = standingsBadge(source, team.id) ?? team.logo ??
+    (source === 'ESPN' ? espnSoccerBadge(team.id) : undefined) ?? null;
+
+  return (
+    <span className={compact ? 'ask-club' : 'flex items-center gap-2 min-w-0'}>
+      {officialClubBadge(name) ? (
+        <FootballTeamBadge name={name} size={compact ? 24 : 32} />
+      ) : (
+        <StandingBadge key={badge} name={name} logo={badge} />
+      )}
+      <span className={compact ? 'min-w-0' : 'truncate max-w-[100px] sm:max-w-[200px]'} title={name}>
+        {name}
+      </span>
+    </span>
+  );
+}
+
 function displayTeamName(
   team: StandingTeam,
   leagueCode: string,
@@ -1081,7 +1104,7 @@ export default function LeagueDashboard({
                   <summary>
                     <span className="ask-rank-row">
                       <span>{displayNumber(team.position)}</span>
-                      <span className="ask-club">{name}</span>
+                      <StandingClub team={team} name={name} source={result?.source ?? null} compact />
                       <span>{displayNumber(team.played)}</span>
                       <bdi dir="ltr">{displayDifference(team.goalDifference)}</bdi>
                       <strong>{displayNumber(team.points)}</strong>
@@ -1193,9 +1216,6 @@ export default function LeagueDashboard({
                     lang,
                     result?.source ?? null
                   );
-                  const badge = standingsBadge(result?.source ?? null, team.id) ?? team.logo ??
-                    (result?.source === 'ESPN' ? espnSoccerBadge(team.id) : undefined) ?? null;
-
                   const zoneStripe = zoneBorder(
                     team.zone
                   );
@@ -1227,20 +1247,7 @@ export default function LeagueDashboard({
                       <td
                         className={`sticky ${teamSticky} z-10 py-1.5 sm:py-3.5 px-1.5 sm:px-3 ${teamAlign} font-bold border-b ${stickyBg} ${cellBorder}`}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {officialClubBadge(teamName) ? (
-                            <FootballTeamBadge name={teamName} size={32} />
-                          ) : (
-                            <StandingBadge key={badge} name={teamName} logo={badge} />
-                          )}
-
-                          <span
-                            className="truncate max-w-[100px] sm:max-w-[200px]"
-                            title={teamName}
-                          >
-                            {teamName}
-                          </span>
-                        </div>
+                        <StandingClub team={team} name={teamName} source={result?.source ?? null} />
                       </td>
 
                       <td
@@ -1378,4 +1385,5 @@ export default function LeagueDashboard({
     </div>
   );
 }
+
 
