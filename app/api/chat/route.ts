@@ -294,7 +294,8 @@ export async function POST(req: Request) {
     const topic=plainRequest && !era && !world && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
     const archive=era ? archiveAnswer(era) : world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
-    const quick = era ? archive : plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    // Existing verified final scores take precedence over open-ended historical research.
+    const quick = era ? (archive ?? finalAnswer(query,locale)) : plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !era && !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     // The fast path only covers the current domestic table. Never replace a
