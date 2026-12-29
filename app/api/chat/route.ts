@@ -5,7 +5,8 @@ import { footballAnswer, footballIntent } from '../../../lib/football-answers';
 import { currentFootballSeason } from '../../../lib/player-profile-data';
 import { playerPresentationRules } from '../../../lib/player-prompt';
 import { parseSSEFrame } from '../../../lib/chat-stream';
-import { playerPromptIntent, ambiguousPlayerQuestion } from '../../../lib/chat-intent';
+import { careerExample, triviaRules } from '../../../lib/football-trivia';
+import { footballTriviaIntent, playerPromptIntent, ambiguousPlayerQuestion } from '../../../lib/chat-intent';
 import { answerLocale, researchQuestion, searchInstructions, bilingualStream } from '../../../lib/club-search';
 // Vercel preview rebuild trigger for PR #50 - 2026-11-05 rerun; no production merge.
 // Preview redeploy trigger: structured highlights fallback, unrestricted discovery experiment; production unchanged.
@@ -271,7 +272,7 @@ export async function POST(req: Request) {
     const english = locale!=='ar';
     const sport=sportContext(query);
     const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
-    const quick = plainRequest ? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    const quick = plainRequest ? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     const immediateAnswer = quick || directAnswer || (!sport && ambiguousPlayerQuestion(query, { hasImage, english }));
@@ -466,7 +467,8 @@ export async function POST(req: Request) {
     const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
       ? query + sportsPrompt(query,Boolean(conversation_id)) + accuracyRules + OUTPUT_LANGUAGE_RULES
       : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
-    const style=!sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
+    const trivia = bilingual && !sport && footballTriviaIntent(query);
+    const style=trivia ? triviaRules : !sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
       ? replyStyle(query,Boolean(conversation_id)) : '';
     const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },

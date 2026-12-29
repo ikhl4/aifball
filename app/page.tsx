@@ -4,6 +4,7 @@
 import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
+import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
 import { clubFollowup, clubQuestions } from '../lib/club-turn';
 import { leagueFollowup, tableQuestions, tableFollowup } from '../lib/league-followup';
 import { finalAnswer, finalQuestions, finalResearchQuery } from '../lib/final-results';
@@ -12,7 +13,7 @@ import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/r
 import { answerLocale, researchQuestion } from '../lib/club-search';
 import { startChatJob } from '../lib/chat-job-start';
 import { playerFollowUpQuestions, shouldFetchAutomaticImage } from '../lib/chat-followups';
-import { playerLookupSeed } from '../lib/chat-intent';
+import { footballTriviaIntent, playerLookupSeed } from '../lib/chat-intent';
 
 import { consumeChatStream, createChatAnswer, normalizePlayerMarkup } from '../lib/chat-stream';
 
@@ -102,10 +103,10 @@ const LEAGUES: Record<string, string> = Object.fromEntries(Object.entries(COMPET
 const LEAGUES_EN: Record<string, string> = Object.fromEntries(Object.entries(COMPETITIONS).map(([code, item]) => [code, item.en]));
 
 const DISCOVERY_QUESTIONS: SuggestionCard[] = [
-  { question: 'ما الفروق بين الضغط العالي والضغط المتوسط والضغط العكسي؟', tag: 'المدارس التكتيكية', icon: 'pitch' },
-  { question: 'كيف يُبنى نموذج احترافي لاكتشاف المواهب باستخدام البيانات؟', tag: 'الكشافون والمواهب', icon: 'search' },
-  { question: 'كيف يؤثر ازدحام المباريات على الأحمال البدنية واحتمالات الإصابة؟', tag: 'علوم الأداء', icon: 'activity' },
-  { question: 'ما المؤشرات التي تساعد على تقييم المدرب بعيدًا عن النتائج؟', tag: 'تقييم المدربين', icon: 'clipboard' },
+  { question: 'عطني لاعب لعب في ٣ أندية فقط', tag: 'مسيرة لاعب', icon: 'pitch' },
+  { question: 'من لعب للهلال والاتحاد والشباب؟', tag: 'الكرة السعودية', icon: 'search' },
+  { question: 'عطني ٣ لاعبين لعبوا في ٥ أندية لكل لاعب', tag: 'تحدي الأسماء', icon: 'activity' },
+  { question: 'من أول منتخب عربي وصل لنصف نهائي كأس العالم؟', tag: 'كأس العالم', icon: 'clipboard' },
   { question: 'كيف نقيس جودة صناعة الفرص باستخدام xG وxA والتمريرات التقدمية؟', tag: 'الإحصاء المتقدم', icon: 'chart' },
   { question: 'كيف تبني الأندية استراتيجية انتقالات مستدامة فنيًا وماليًا؟', tag: 'الإدارة الرياضية', icon: 'briefcase' },
   { question: 'كيف تطورت الأدوار التكتيكية للاعبي الوسط عبر تاريخ كرة القدم؟', tag: 'التاريخ الكروي', icon: 'history' },
@@ -129,10 +130,10 @@ const DISCOVERY_INTERVAL = 15000;
 
 const englishDiscoveryQuestions: SuggestionCard[][] = [
   [
-    { question: 'How do high, mid and counter-pressing differ?', tag: 'Tactics', icon: 'pitch' },
-    { question: 'How can data help clubs discover young talent?', tag: 'Scouting', icon: 'activity' },
-    { question: 'How does a crowded fixture schedule affect injury risk?', tag: 'Performance', icon: 'activity' },
-    { question: 'How can we evaluate a coach beyond results?', tag: 'Coaching', icon: 'chart' },
+    { question: 'Name a player who played for exactly three clubs', tag: 'Player careers', icon: 'pitch' },
+    { question: 'Who played for Al Hilal, Al Ittihad and Al Shabab?', tag: 'Saudi football', icon: 'activity' },
+    { question: 'Name three players who played for five clubs each', tag: 'Football trivia', icon: 'activity' },
+    { question: 'Which Arab team first reached a World Cup semi-final?', tag: 'World Cup', icon: 'chart' },
   ],
   [
     { question: 'How do teams create overloads in midfield?', tag: 'Tactics', icon: 'pitch' },
@@ -955,6 +956,8 @@ export default function FootPlayChat() {
   const lastMessage = messages[messages.length-1];
   const suggestionsEn = answerLocale(lastMessage?.clubQuery ?? lastMessage?.userQuery ?? '',language)==='en';
   const lastClubQuery = lastMessage?.role === 'assistant' ? lastMessage.clubQuery ?? lastMessage.userQuery : undefined;
+  const careerChips = !loading && lastMessage?.role === 'assistant'
+    ? careerQuestions(lastMessage.userQuery || '', lastMessage.content, suggestionsEn) : undefined;
   const tableChips = !loading && lastMessage?.role === 'assistant' ? tableQuestions(lastMessage.content, suggestionsEn) : undefined;
   const teamChips = React.useMemo(() => lastClubQuery ? clubQuestions(lastClubQuery, suggestionsEn) : undefined, [lastClubQuery, suggestionsEn]);
   const suggestion = (ar:string,en:string) => suggestionsEn ? en : ar;
@@ -1404,13 +1407,15 @@ export default function FootPlayChat() {
       saveSession(id, conversationId, result);
       return;
     }
+    const careerQuery = previousText && !fixture && previousAnswer?.role === 'assistant' && !analysisModeForQuery(query, previousText)
+      ? careerFollowup(query, previousAnswer.userQuery || '', previousText) : undefined;
     // Reviewed finals, definitions and their bounded follow-ups need no network round trip.
     // Never substitute a static answer for an attachment, match or analysis.
     if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = responseLanguage;
-      const content = finalAnswer(query, locale, previousText) ?? quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
+      const content = careerExample(careerQuery ?? query, locale) ?? finalAnswer(query, locale, previousText) ?? quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
       if (content) {
-        const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
+        const result: Message[] = [...base, { role: 'assistant', content, userQuery: careerQuery ?? query }];
         setMessages(result);
         saveSession(id, conversationId, result);
         return;
@@ -1419,7 +1424,7 @@ export default function FootPlayChat() {
     const clubQuery = previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined;
     const scopedQuestion = fixture ? statsQuestion(fixture)
-      : (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
+      : careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? tableFollowup(query, previousText) ?? clubQuery
         ?? (responseLanguage === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
@@ -1462,7 +1467,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const standingsRequest = files.length === 0 && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
+    const standingsRequest = files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
     if (standingsRequest) {
       const seasonAttribute = standingsRequest.season ? ` season="${standingsRequest.season}"` : '';
       const content = `<aifball-standings league="${standingsRequest.league}"${seasonAttribute} lang="${responseLanguage}" />`;
@@ -1481,7 +1486,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const lookupSeed = (clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const lookupSeed = (careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
       { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery },
@@ -2347,7 +2352,7 @@ export default function FootPlayChat() {
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
                             <p className="mb-2 text-sm font-bold text-emerald-500">{suggestion('أسئلة مقترحة', 'Suggested questions')}</p>
                             <div className="flex flex-wrap gap-2">
-                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
                                 suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
                                 suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
                                 suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
@@ -2625,7 +2630,7 @@ export default function FootPlayChat() {
               placeholder={
                 isListening
                   ? t('جاري الاستماع لصوتك...', 'Listening…')
-                  : t('اسأل عن أي مباراة، تحليل، أو إحصائية...', 'Ask about a match, analysis or statistics…')
+                  : t('اسأل عن لاعب، نادٍ، بطولة أو أي معلومة كروية…', 'Ask about players, clubs or any football question…')
               }
               className={`flex-1 min-w-0 max-h-[104px] resize-none overflow-y-auto bg-transparent px-2 sm:px-3 py-2 text-sm leading-6 focus:outline-none ${
                 isDarkMode

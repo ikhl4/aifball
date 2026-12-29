@@ -16,7 +16,7 @@ export function answerLocale(query:string, ui:unknown) {
   if(!/[ء-ي]/.test(normalized) && /^(?:summari[sz]e|simplify|example|(?:your )?source|another example|in one sentence|short version|drivers|constructors|men|women|do|does|did|is|are|could|would|should|will|was|were|isn't|can|and|now|then|yes|no)\b/i.test(normalized))return 'en';
   if(/[ء-ي]/.test(normalized))return 'ar';
   if(/\b(?:final|shootout|penalties|scorers|euro|score|extra time)\b/i.test(normalized))return 'en';
-  if(/\b(?:who|what|when|how|where|give|show|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
+  if(/\b(?:who|what|when|how|where|give|show|clubs?|played|represented|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
   return ui==='en'?'en':'ar';
 }
 
@@ -38,6 +38,7 @@ export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arab
   const scope=query.normalize('NFKD').replace(/\p{M}/gu,'');
   const topic=/احصا|ارقام|stats?|statistics/i.test(scope)?(teams.length?'team statistics':'statistics'):
     /ترتيب|مركز|نقاط|standings|points/i.test(scope)?'league standings':
+    /لعب ل|لعب في|لعبوا|مثل الانديه|played for/i.test(scope)?'senior club career appearances':
     /اصابات|injuries/i.test(scope)?'injuries':
     /اخبار|news/i.test(scope)?'football news':'football';
   const years=query.match(/[0-9٠-٩]{4}(?:[-/][0-9٠-٩]{2,4})?/g)?.slice(0,3).join(' ')||'';
