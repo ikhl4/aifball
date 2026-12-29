@@ -1,6 +1,8 @@
+import {COMPETITIONS} from '../../../lib/competitions';
+import {saudiFixtures} from '../../../lib/saudi-leagues';
 import {calendar} from '../../../lib/season-calendar';
 import {NextResponse} from 'next/server';
-import {domestic,normalize,rangesFor,seasonFor,jawwyMatches,type Schedule} from '../../../lib/league-fixtures';
+import {domestic,normalize,rangesFor,seasonFor,type Schedule} from '../../../lib/league-fixtures';
 
 export const maxDuration=25;
 async function json(url:string,headers:Record<string,string>={}){
@@ -10,24 +12,24 @@ async function json(url:string,headers:Record<string,string>={}){
 }
 export async function GET(req:Request){
   const league=new URL(req.url).searchParams.get('league')||'';
-  if(!Object.prototype.hasOwnProperty.call(domestic,league))return NextResponse.json({error:'Unsupported competition'},{status:400});
-  const [fot,api]=domestic[league];
+  const saff = Object.hasOwn(COMPETITIONS,league) && COMPETITIONS[league].saffFixtures;
+  if(!saff && !Object.prototype.hasOwnProperty.call(domestic,league))return NextResponse.json({error:'Unsupported competition'},{status:400});
   const season=seasonFor(league,new Date());
   const send=(data:Schedule)=>NextResponse.json(data,{headers:{'Cache-Control':'public, s-maxage=120, stale-while-revalidate=60'}});
-  const reserve=calendar(league,season);
   const unavailable=()=>NextResponse.json({error:'No schedule available'},{status:503});
-  if(league==='ksa.jawwy.u21'){
-    if(season===2026)try{
-      const response=await fetch('https://saff.com.sa/Championships/live-399',{
-        headers:{'Accept-Language':'en'},next:{revalidate:300},signal:AbortSignal.timeout(5500)});
-      if(response.ok){
-        const games=jawwyMatches(await response.text(),season);
-        if(games.length)return send({games,source:'SAFF',season,partial:true});
+  if(saff){
+    try { return send(await saudiFixtures(league,season,req.signal)); }
+    catch {
+      // Only Jawwy has a published offline calendar; never borrow another league's games.
+      if (league==='ksa.jawwy.u21') {
+        const saved=await calendar(league,season);
+        if(saved)return send(saved);
       }
-    }catch{/* Use the published round below. */}
-    const saved=await reserve;
-    return saved?send(saved):unavailable();
+      return unavailable();
+    }
   }
+  const [fot,api]=domestic[league];
+  const reserve=calendar(league,season);
   let fallback:Schedule|undefined;
   if(fot)try{
     const data=await json('https://www.fotmob.com/api/data/leagues?id='+fot);

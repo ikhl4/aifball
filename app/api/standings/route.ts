@@ -1,3 +1,4 @@
+import { saudiStandings } from '../../../lib/saudi-leagues';
 import { getSaffStandings } from '../../../lib/saff-standings';
 import { COMPETITIONS } from '../../../lib/competitions';
 
@@ -1151,14 +1152,19 @@ export async function GET(request: Request) {
 
   if (COMPETITIONS[league]?.standingsSource === 'SAFF') {
     try {
-      return jsonResponse(await getSaffStandings(season, request.signal));
+      // The former championship.php endpoint is now an HTML app shell.
+      // Keep the separate archive parser only for its verified historical edition.
+      const archived = league === 'ksa.jawwy.u21' && season?.startsWith('2025');
+      return jsonResponse(archived
+        ? await getSaffStandings(season, request.signal)
+        : await saudiStandings(league, season, request.signal));
     } catch (error) {
       const code = error instanceof Error ? error.message : 'SAFF_SOURCE_UNAVAILABLE';
       diagnostic('SAFF', league, code);
       return errorResponse(
         code === 'SAFF_UNSUPPORTED_SEASON'
-          ? 'هذا الموسم غير مربوط بمصدر الاتحاد السعودي لدوري جوي بعد.'
-          : 'تعذر التحقق من جدول دوري جوي لدى الاتحاد السعودي حالياً. حاول التحديث بعد قليل.',
+          ? 'لا يتوفر جدول موثّق لهذه البطولة في الموسم المطلوب.'
+          : 'تعذّر التحقق من جدول البطولة لدى الاتحاد السعودي. حاول التحديث بعد قليل.',
         code === 'SAFF_UNSUPPORTED_SEASON' ? 404 : 502,
         code.startsWith('SAFF_') ? code : 'SAFF_SOURCE_UNAVAILABLE'
       );
