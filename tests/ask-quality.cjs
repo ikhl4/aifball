@@ -142,8 +142,9 @@ test('sum only supplied goal contributions and check the denominator before comp
  assert.match(mathTurn('ولو سجل ٦ أهداف؟',revised.question,revised.answer,'ar').answer,/0\.5 /);
  for(const bad of ['سجل ٥ أهداف وصنع ٤ في ١٠ مباريات كم مساهمة لكل ٩٠؟','سجل ٥ أهداف وصنع ٤ كم معدل مساهماته؟','سجل ٥ أهداف وصنع ٤ في ٠ مباراة كم مساهمة لكل مباراة؟','كم مساهمة لسالم؟','صلاح سجل ٥ أهداف وصنع ٤ كم مساهمة؟','1 goal and 5 assists per game','2 goals and 4 assists in 300 minutes goal contributions per match'])assert.equal(local(bad),undefined,bad);
 });
-test('padel, chess, table tennis and badminton take sport-specific routes',()=>{
- for(const [q,name] of [['وش نظام البادل؟','padel'],['تنس الطاولة','table tennis'],['كرة الطاولة','table tennis'],['تصنيف الشطرنج','chess'],['الريشة الطائرة','badminton'],['BWF rankings','badminton'],['FIDE ratings','chess'],['كرة المضرب','tennis']])assert.equal(sportContext(q)?.[1],name,q);
+test('distinguish racket and board sports without sending a football player card',()=>{
+ assert.match(sportContext('كرة الطاولة')[2],/ITTF/);
+ for(const [q,name] of [['وش نظام البادل؟','padel'],['تنس الطاولة','sport'],['كرة الطاولة','sport'],['تصنيف الشطرنج','chess'],['الريشة الطائرة','badminton'],['BWF rankings','badminton'],['FIDE ratings','chess'],['كرة المضرب','tennis']])assert.equal(sportContext(q)?.[1],name,q);
 });
 test('scope reaches the actual chat request and does not leak into a new sport',async()=>{
  const prompts=[];
