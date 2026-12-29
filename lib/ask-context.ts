@@ -1,3 +1,4 @@
+import { statisticalTurn } from './football-stats';
 // A short, explicit reference to the last *user* topic. Never use generated
 // prose, card data or a suggested answer as evidence for another question.
 const clean=(s:string)=>s.normalize('NFKC').replace(/[\p{M}ـ]/gu,'').replace(/[أإآٱ]/g,'ا')
@@ -21,6 +22,7 @@ function scopeKey(q:string) {
 }
 
 export function continuationKind(input:string) {
+  if(statisticalTurn(input))return 'metric';
   if(!input||input.length>135||/[<>\n]/.test(input))return;
   const q=fragment(input);
   if(scopeKey(q))return 'scope';

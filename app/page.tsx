@@ -1,6 +1,7 @@
 
 'use client';
 
+import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
 import { pollChatJob } from '../lib/chat-jobs-client';
@@ -346,6 +347,7 @@ function MarkdownTable({
   return (
     <div
       dir={lang === 'en' ? 'ltr' : 'rtl'}
+      data-layout={header.length > 3 ? "records" : "compact"}
       className="ask-data w-full max-w-full custom-scrollbar"
       tabIndex={0}
     >
@@ -376,6 +378,8 @@ function MarkdownTable({
             >
               {header.map((_, cellIndex) => (
                 <td key={cellIndex} className="px-3 py-2.5">
+                  {cellIndex > 0 && header.length > 3 &&
+                    <span aria-hidden="true" className="ask-field">{header[cellIndex].replace(/\*\*/g,'')}</span>}
                   <InlineText value={row[cellIndex] || '—'} isDark={isDark} />
                 </td>
               ))}
@@ -582,6 +586,7 @@ function renderFormattedText(
         elements.push(
           <div key={i} className="my-5 w-full">
             <LeagueDashboard
+              showAttribution={false}
               isDark={isDark}
               leagueCode={league}
               leagueName={leagueName}
@@ -1438,7 +1443,7 @@ export default function FootPlayChat() {
 
     const previousAnswer = messages[messages.length - 1];
     const previousText = files.length === 0 && previousAnswer?.role === 'assistant' ? previousAnswer.content : '';
-    const priorTopic = previousText && !/<aifball-(?!player)|انقطع الاتصال|توقف الاتصال|تعذّر الاتصال|connection ended|failed to connect/i.test(previousText)
+    const priorTopic = previousText && (statisticalTurn(query) && /^<aifball-standings /.test(previousText) || !/<aifball-(?!player)|انقطع الاتصال|توقف الاتصال|تعذّر الاتصال|connection ended|failed to connect/i.test(previousText))
       ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
     const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
@@ -1583,9 +1588,9 @@ export default function FootPlayChat() {
       renderFrame = 0;
       if (!ownsView()) { finishPaint?.(); return; }
       const target = latest[latest.length - 1];
-      // At most one React pass per ~40ms for bursts, never wait
+      // At most one React pass per ~32ms for bursts, never wait
       // for a second network packet to paint the initial words.
-      if (!painted || now - lastPaint >= 39 || !visualTarget.startsWith(painted)) {
+      if (!painted || now - lastPaint >= 31 || !visualTarget.startsWith(painted)) {
         painted = nextReplyFrame(painted, visualTarget, reduced || document.hidden);
         if (firstDisplayMs === null && painted && painted !== lookupSeed) firstDisplayMs = performance.now() - started;
         lastPaint = now;
@@ -1619,7 +1624,7 @@ export default function FootPlayChat() {
           finishPaint = undefined;
           resolve();
         };
-        const deadline = window.setTimeout(finish, 1150);
+        const deadline = window.setTimeout(finish, 700);
         finishPaint = finish;
         controller.signal.addEventListener('abort', finish, { once: true });
         document.addEventListener('visibilitychange', finish, { once: true });
@@ -1639,7 +1644,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (user?.id && files.length === 0 && !fixture && !researchQuestion(scopedQuestion)) {
+      if (user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
