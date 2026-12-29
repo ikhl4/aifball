@@ -8,6 +8,7 @@ import { pollChatJob } from '../lib/chat-jobs-client';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
+import { archiveTurn } from '../lib/football-archive';
 import { worldTurn, clubDetail } from '../lib/world-football';
 import { fanTurn } from '../lib/fan-language';
 import { clubFollowup, clubQuestions } from '../lib/club-turn';
@@ -1483,10 +1484,11 @@ export default function FootPlayChat() {
     const world = clubChat ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
     const fan = clubChat && !world && !detail ? fanTurn(query,priorClub) : undefined;
-    const clubQuery = world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
+    const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
+    const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
     const scopedQuestion = fixture ? statsQuestion(fixture)
-      : careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
+      : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
         ?? (responseLanguage === 'ar' && previousText ? leagueFollowup(query, previousText) : query);
@@ -1529,7 +1531,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const standingsRequest = !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
+    const standingsRequest = !era && !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
     if (standingsRequest) {
       const seasonAttribute = standingsRequest.season ? ` season="${standingsRequest.season}"` : '';
       const content = `<aifball-standings league="${standingsRequest.league}"${seasonAttribute} lang="${responseLanguage}" />`;
@@ -1539,7 +1541,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const tacticalRequest = responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
+    const tacticalRequest = !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
     if (tacticalRequest) {
       const content = `<aifball-tactics lesson="${tacticalRequest}" />`;
       const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
@@ -1548,7 +1550,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const topic = scopedQuestion === query && !analysisModeForQuery(query,previousText)
+    const topic = !era && scopedQuestion === query && !analysisModeForQuery(query,previousText)
       ? followupTopic(query,priorTopic) : undefined;
     const lookupSeed = (topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
