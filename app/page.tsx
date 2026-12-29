@@ -1541,7 +1541,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const tacticsRequest = !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
+    const tacticalRequest = !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
     if (tacticalRequest) {
       const content = `<aifball-tactics lesson="${tacticalRequest}" />`;
       const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
