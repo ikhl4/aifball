@@ -1,3 +1,4 @@
+import { addScheduleMedia, addBasketballRosterMedia, basketballLogo } from './live-sports-media';
 import { footballNameInArabic } from './football-names-ar';
 import { appleCompetitions, appleCompetitionNames, type AppleMatch, type AppleSchedule, type AppleSide, type AppleSport, type AppleStat, type AppleStanding, type AppleStatus } from './apple-sports-types';
 
@@ -10,7 +11,7 @@ const cdnId = /^[a-f0-9]{32}$/;
 type Statistic = { statisticType?: { name?: string }; value?: number };
 type Metadata = { metadataType?: { name?: string }; value?: string };
 type Competitor = {
-  canonicalId?: string; displayName?: string; name?: string; position?: string; localizedName?: { locale: string; text: string }[];
+  canonicalId?: string; abbreviation?: string; displayName?: string; name?: string; position?: string; localizedName?: { locale: string; text: string }[];
   statistics?: Statistic[]; metadata?: Metadata[]; members?: Competitor[];
 };
 type Event = {
@@ -23,7 +24,7 @@ type Event = {
 };
 type Manifest = {
   groups: Record<string, { canonical_id: string; cdn_id: string; abbr: string }>;
-  teams: Record<string, { name?: string }>;
+  teams: Record<string, { name?: string; abbr?: string }>;
 };
 type ScheduleDocument = { content?: { events?: Event[] } };
 type EventDocument = { content?: { event?: Event } };
@@ -87,6 +88,7 @@ function normalizeEvent(event: Event, manifest: Manifest, includeDetails: boolea
     const carNumber = format === 'race' ? metaValue(competitor?.metadata, 'CarNumber') : undefined;
     const starter = (player: Competitor) => metaValue(player.metadata, 'GameStarter');
     return {
+      logo: basketballLogo(event.league?.abbreviation ?? '', manifest.teams[competitor?.canonicalId ?? '']?.abbr || competitor?.abbreviation),
       englishName: englishManifest?.teams[competitor?.canonicalId ?? '']?.name || competitor?.displayName || competitor?.name || (names.length === 2 ? names[index] : '') || (carNumber ? `Car ${carNumber}` : 'Name unavailable'),
       name: localName(manifest.teams[competitor?.canonicalId ?? '']?.name || arabicName(competitor?.localizedName) || competitor?.displayName || competitor?.name || (names.length === 2 ? names[index] : '') || (carNumber ? `السيارة رقم ${carNumber}` : 'الاسم غير متاح')),
       score: format === 'golf' ? statValue(score?.scoreEntries, 'Total')
@@ -150,12 +152,16 @@ export async function appleSchedule(sport: AppleSport, offset: number, english =
     else result.value.forEach(match => matches.set(match.id, match));
   });
   if (failed.length === results.length) throw new Error('All schedules unavailable');
-  return { matches: [...matches.values()].sort((a, b) => a.start.localeCompare(b.start)), failed };
+  const rows = [...matches.values()].sort((a, b) => a.start.localeCompare(b.start));
+  if (sport === 'basketball' || sport === 'tennis') await addScheduleMedia(rows);
+  return { matches: rows, failed };
 }
 
 export async function appleMatch(id: string, english = false) {
   const [manifest, data] = await Promise.all([getManifest(english ? 'en-us' : 'ar-sa'), appleJson<EventDocument>(dataUrl + id, 30)]);
-  return data.content?.event?.canonicalId === id ? normalizeEvent(data.content.event, manifest, true, english ? manifest : undefined) : null;
+  const match = data.content?.event?.canonicalId === id ? normalizeEvent(data.content.event, manifest, true, english ? manifest : undefined) : null;
+  if (match) await Promise.all([addScheduleMedia([match]), addBasketballRosterMedia(match)]);
+  return match;
 }
 
 export async function appleStandings(code: string): Promise<AppleStanding[]> {
