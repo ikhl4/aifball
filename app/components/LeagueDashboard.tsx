@@ -848,6 +848,7 @@ export default function LeagueDashboard({
   return (
     <div
       dir={isArabic ? 'rtl' : 'ltr'}
+      data-league-view=""
       lang={lang}
       className={`w-full min-w-0 overflow-hidden rounded-2xl sm:rounded-3xl border shadow-xl font-thmanyah ${
         isDark
@@ -1066,13 +1067,39 @@ export default function LeagueDashboard({
             </p>
           )}
 
-          <p className="px-4 pt-2 text-[10px] text-gray-500 sm:hidden">
-            {t.scroll}{' '}
-            {isArabic ? '←' : '→'}
-          </p>
-
+          <section className="ask-ranks" aria-label={displayLeagueName}>
+            <div className="ask-rank-row ask-rank-key">
+              <span>#</span><span>{t.team}</span><span>{t.played}</span>
+              <span>{isArabic ? 'الفارق' : 'GD'}</span><span>{t.points}</span>
+            </div>
+            {teams.map(team => {
+              const name = displayTeamName(team, leagueCode, lang, result?.source ?? null);
+              const metrics = [[t.won, team.won], [t.draw, team.draw], [t.lost, team.lost],
+                [t.gf, team.goalsFor], [t.ga, team.goalsAgainst]] as const;
+              return (
+                <details key={team.id} className={zoneBorder(team.zone)}>
+                  <summary>
+                    <span className="ask-rank-row">
+                      <span>{displayNumber(team.position)}</span>
+                      <span className="ask-club">{name}</span>
+                      <span>{displayNumber(team.played)}</span>
+                      <bdi dir="ltr">{displayDifference(team.goalDifference)}</bdi>
+                      <strong>{displayNumber(team.points)}</strong>
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+                      </svg>
+                    </span>
+                  </summary>
+                  <dl>
+                    {metrics.map(([title,value]) =>
+                      <div key={title}><dt>{title}</dt><dd>{displayNumber(value)}</dd></div>)}
+                  </dl>
+                </details>
+              );
+            })}
+          </section>
           <div
-            className="w-full overflow-x-auto custom-scrollbar"
+            className="ask-full-table w-full overflow-x-auto custom-scrollbar"
             role="region"
             aria-label={`${t.standings}: ${displayLeagueName}`}
             tabIndex={0}

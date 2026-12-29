@@ -23,12 +23,24 @@ export function ambiguousPlayerQuestion(query: string, options: { hasImage?: boo
 }
 // A football player card is not a default for short sports questions or terms.
 export function isSportsTopic(q:string) {
-  return /(?:تنس الطاولة|كرة السلة|كرة الطائرة|كرة اليد|كرة المضرب|التنس|فورمولا|البيسبول|الكريكيت|الملاكمة|الاولمبياد|الأولمبياد|السلة|التسلل|الفار|الأهداف المتوقعة|الاهداف المتوقعة|فارق الأهداف|فارق الاهداف|تريبل دبل|تربل دبل|تكتيك|قانون اللعبة|التمريرات المفتاحية|\b(?:basketball|tennis|formula 1|f1|nba|wnba|mlb|nfl|nhl|atp|wta|offside|xg|xga|xA|var|triple.double)\b)/i.test(q);
+  return /(?:السباحة|السباحه|ألعاب القوى|العاب القوى|الريشة الطائرة|الماراثون|الهوكي|رياضة البادل|الجولف|هوكي الجليد|الفنون القتالية|المصارعة|المبارزة|الجمباز|تنس الطاولة|كرة السلة|كرة الطائرة|كرة اليد|كرة المضرب|التنس|فورمولا|البيسبول|الكريكيت|الملاكمة|الاولمبياد|الأولمبياد|السلة|التسلل|الفار|الأهداف المتوقعة|الاهداف المتوقعة|فارق الأهداف|فارق الاهداف|تريبل دبل|تربل دبل|تكتيك|قانون اللعبة|التمريرات المفتاحية|\b(?:basketball|tennis|formula 1|f1|volleyball|handball|golf|motogp|chess|swimming|ufc|mma|boxing|cricket|olympics|baseball|hockey|athletics|marathon|rugby|padel|fiba|lakers|nba|wnba|mlb|nfl|nhl|atp|wta|offside|xg|xga|xA|var|triple.double)\b)/i.test(q);
 }
+// An unnamed player is the answer to a clue, not a name to look up.
+export function footballTriviaIntent(query:string):boolean {
+  const q=query.normalize('NFKC').toLowerCase().replace(/[\p{M}ـ]/gu,'').replace(/[أآإٱ]/g,'ا').trim();
+  if(/اختبرني|لغز|لعبة من اللاعب|تحدي الثلاثين|\bquiz\b/.test(q))return false;
+  return /^(?:من|مين|وش|ما|اي) (?:هو |هي )?(?:اول|اخر|اسرع|اصغر|اكبر|اكثر) (?:\S+ ){0,2}(?:نادي|ناد|فريق|منتخب|مدرب|لاعب|هدف|بطوله|بطولة|هداف|مباراة|مباراه)(?:\s|$)/.test(q)
+    || /^(?:which|what|who) (?:was |is )?(?:the )?(?:first |last )?(?:team|club|country|coach|manager|national team) (?:to|that|who|won|scored|reached)\b/.test(q)
+    || /(?:^|\s)(?:ال)?لاعب(?:ين|ان|ون)?\s+(?:اللي|الي|الذي|الذين|(?:\S+ ){0,3}(?:سبق له|لعب|شارك|مثل|احترف|فاز|حقق|سجل|توج|جمع بين|انتقل|حصد|حصل|صنع|احرز|واجه|ب[0-9٠-٩]|في [0-9٠-٩]))/.test(q)
+    || /^(?:من|مين) (?:اول |اخر |هو اول |هو اخر )?(?:من |لاعب )?(?:لعب|مثل|حقق|فاز|توج|سجل|احرز|منتخب|نادي|فريق|مدرب)(?:\s|$)/.test(q)
+    || /^(?:عطني|اعطني|اعطيني|هات|اذكر|سم|ابي|ابغى|اريد|جيب|جب|ابي منك|ابغى منك) (?:لي )?(?:اسماء? )?(?:\S+ )?(?:لاعبين|لاعبون|لاعبان)(?:\s|$)/.test(q)
+    || /\bplayers? (?:who|that|to (?:play|win|score)|(?:has |have )?(?:played|represented|won|scored))\b|^(?:who (?:has )?(?:played|represented|won|scored)|(?:name|list|give me|show me|find) (?:\S+ ){0,3}players?)\b/.test(q);
+}
+
 export function playerPromptIntent(query: string, options: { conversationId?: string; hasImage?: boolean } = {}) {
   const q = query.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[؟?!.,،]/g, ' ').replace(/\s+/g, ' ').trim();
   const none = { playerCareer: false, nameOnlyPlayer: false };
-  if (options.hasImage || isSportsTopic(q)) return none;
+  if (options.hasImage || isSportsTopic(q) || footballTriviaIntent(q)) return none;
   // These flows already have their own presentation and verification rules.
   if (/(?:مباراة|مباريات|المباراة|المباريات|ترتيب|الترتيب|جدول|الجدول|الدوري|دوري|تدريب|تدريبات|تمرين|تمارين|فانتازي|فنتازي|ملخص|ملخصات|هايلايت|أخبار|اخبار|تغريد|منشور|انتقالات|ميركاتو|قارن|مقارنة|تشكيل|تكتيك|تحليل|الضغط|دفاع|هجوم|استحواذ|لياقة|إحماء|احماء|\b(?:match|matches|standings|table|league|training|drill|drills|fantasy|highlights?|news|tweet|post|transfers?|compare|comparison|formation|tactics?)\b)/i.test(q)) return none;
   const seasonProfile = /(?:ملف|بروفايل)\s+.{1,100}(?:إحصا|احصا|موسم|بطولة)/u.test(q);
