@@ -53,7 +53,7 @@ test('no results for yesterday; latest is explicit, dated and final-only per tou
   const {matches}=await (await request('sport=tennis&date=recent&lang=en')).json();
   assert.equal(matches.length,2);
   assert.ok(matches.every(m=>m.start.startsWith('2026-12-20') && m.status==='final'));
-  assert.match(matches[0].englishName,/US Open/);assert.match(matches[0].name,/النهائي/);
+  assert.match(matches[0].englishName,/US Open · Men’s singles/i);assert.match(matches[0].name,/النهائي/);
   assert.equal((await request('sport=golf&date=recent')).status,400);
   assert.equal((await request('sport=tennis&date=recent&event=bad')).status,400);
 });

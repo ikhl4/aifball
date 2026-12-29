@@ -12,7 +12,7 @@ type Contest = {
   round?: { displayName?: string }; venue?: { fullName?: string; court?: string };
 };
 type Board = {
-  events?: { name?: string; groupings?: { grouping?: { slug?: string }; competitions?: Contest[] }[] }[];
+  events?: { name?: string; groupings?: { grouping?: { slug?: string; displayName?: string }; competitions?: Contest[] }[] }[];
   leagues?: { calendar?: string[] }[];
 };
 
@@ -69,7 +69,7 @@ function parse(data: Board, tour: Tour, date: string, recent: boolean, today: bo
         if (!sides[0] || !sides[1]) continue;
         const title = event.name || '';
         const round = match.round?.displayName || '';
-        const draw = slug.replace(/^(mens|womens)-/, "$1’s ").replace(/-/g, ' ');
+        const draw = grouping?.displayName || slug.replace(/^(men|women)s-/, "$1’s ").replace(/-/g, " ");
         matches.push({
           id: 'espn-tennis-' + match.id, competition: tour, format: 'tennis',
           name: [local(title), draws[slug], local(round)].filter(Boolean).join(' · '),
