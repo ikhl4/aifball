@@ -47,7 +47,8 @@ function splitResults(row:Row,scope:ClubScope,schedule?:Schedule) {
     '\n- آخر '+recent.length+' من الأحدث: '+recent.join('، ');
 }
 
-export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,leaders?:Leaders) {
+type ShortStat='rank'|'points'|'scored'|'conceded';
+export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,leaders?:Leaders,short?:ShortStat) {
   const {code,year,club}=scope;
   if(table?.league!==code||table.groupCount!==1||!Array.isArray(table.rows)||table.rows.length<2||
       ![String(year),year+'/'+(year+1),year+'-'+(year+1),year+'/'+String(year+1).slice(2)].includes(String(table.season)))return;
@@ -57,10 +58,20 @@ export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,l
   const r=rows[0];
   if(![r.pos,r.played,r.won,r.draw,r.lost,r.pts,r.gf,r.ga].every(number)||!r.played||!r.pos||
     r.pos>table.rows.length||table.rows.filter(other=>other.pos===r.pos).length!==1||r.won+r.draw+r.lost!==r.played||r.gf-r.ga!==r.gd)return;
+  const heading='**'+club+'** · '+COMPETITIONS[code].ar+' · '+year+'–'+(year+1);
+  const position='المركز **'+r.pos+'** بـ **'+r.pts+' نقطة** من '+r.played+' مباراة، بمتوسط '+ratio(r.pts,r.played)+' نقطة للمباراة.';
+  if(short){
+    if(short==='rank')return heading+'\n\n'+position;
+    const metric={
+      points:'النقاط: **'+r.pts+'**',
+      scored:'الأهداف المسجلة: **'+r.gf+'**',
+      conceded:'الأهداف المستقبلة: **'+r.ga+'**',
+    }[short];
+    return heading+'\n\n'+metric+' · المباريات: '+r.played;
+  }
   const extras=splitResults(r,scope,schedule);
   const lines=[
-    '**'+club+'** · '+COMPETITIONS[code].ar+' · '+year+'–'+(year+1),
-    'المركز **'+r.pos+'** بـ **'+r.pts+' نقطة** من '+r.played+' مباراة، بمتوسط '+ratio(r.pts,r.played)+' نقطة للمباراة.',
+    heading,position,
     '|المؤشر|القيمة|\n|---|---|\n|فوز / تعادل / خسارة|'+[r.won,r.draw,r.lost].join(' / ')+'|\n'+
     '|نسبة الفوز|'+ratio(r.won*100,r.played)+'%|\n|سجّل|'+r.gf+'|\n|استقبل|'+r.ga+'|\n'+
     '|فارق الأهداف|'+(r.gd>0?'+':'')+r.gd+'|\n|أهدافه في المباراة|'+ratio(r.gf,r.played)+'|\n'+
@@ -82,30 +93,29 @@ export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,l
 type Bundle={table?:Table;games?:Schedule;leaders?:Leaders};
 const pending=new Map<string,Promise<Bundle>>();
 const cache=new Map<string,{until:number;data:Bundle}>();
-async function load(scope:ClubScope,rankOnly:boolean) {
+async function load(scope:ClubScope,tableOnly:boolean) {
   const {code,year}=scope, data:Bundle={};
   const controller=new AbortController();
   const request=(name:string)=>new Request('https://aifball.com/api/'+name+'?league='+encodeURIComponent(code)+'&season='+year,{signal:controller.signal});
   const table=import('../app/api/standings/route').then(m=>m.GET(request('standings')))
     .then(async r=>{if(r.ok)data.table=await r.json();}).catch(()=>{});
-  const games=rankOnly?undefined:import('../app/api/league-fixtures/route').then(m=>m.GET(request('league-fixtures')))
+  const games=tableOnly?undefined:import('../app/api/league-fixtures/route').then(m=>m.GET(request('league-fixtures')))
     .then(async r=>{if(r.ok)data.games=await r.json();}).catch(()=>{});
-  const leaders=rankOnly?undefined:import('./espn-leaders').then(m=>m.espnLeaders(code,year)).then(result=>{data.leaders=result;}).catch(()=>{});
+  const leaders=tableOnly?undefined:import('./espn-leaders').then(m=>m.espnLeaders(code,year)).then(result=>{data.leaders=result;}).catch(()=>{});
   let deadline:ReturnType<typeof setTimeout>|undefined;
   try{
-    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,rankOnly?1250:1800);})]);
+    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,tableOnly?1250:1800);})]);
     return {...data};
   } finally {
     if(deadline!==undefined)clearTimeout(deadline);
     controller.abort();
   }
 }
-export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal,rankOnly=false){
-  const id=scope.code+':'+scope.year+(rankOnly?':rank':'');
-  const render=(data:Bundle)=>{
-    const report=data.table && renderClubStats(scope,data.table,data.games,data.leaders);
-    return rankOnly ? report?.split('\n\n',2).join('\n\n') : report;
-  };
+export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal,summary:ShortStat|boolean=false){
+  const short=summary===true?'rank':summary||undefined;
+  const tableOnly=Boolean(short);
+  const id=scope.code+':'+scope.year+(tableOnly?':table':'');
+  const render=(data:Bundle)=>data.table && renderClubStats(scope,data.table,data.games,data.leaders,short);
   signal.throwIfAborted();
   try {
     const hit=cache.get(id);
@@ -115,7 +125,7 @@ export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal,rankOnl
     }
     let task=pending.get(id);
     if(!task){
-      task=load(scope,rankOnly).finally(()=>pending.delete(id));
+      task=load(scope,tableOnly).finally(()=>pending.delete(id));
       pending.set(id,task);
     }
     const data=await task;
