@@ -1,11 +1,12 @@
+import { tennisPortrait } from './live-sports-media';
 import type { AppleMatch, AppleSide } from './apple-sports-types';
 
 // Manually verified supplementary draw, not a live scoring feed. Update the
 // scheduled rows only after a result is published. Never infer live/final.
 const players = {
-  musetti: ['لورينزو موزيتي', 'Lorenzo Musetti'], medvedev: ['دانييل ميدفيديف', 'Daniil Medvedev'],
-  zverev: ['ألكسندر زفيريف', 'Alexander Zverev'], ruud: ['كاسبر رود', 'Casper Ruud'],
-  alcaraz: ['كارلوس ألكاراز', 'Carlos Alcaraz'], djokovic: ['نوفاك ديوكوفيتش', 'Novak Djokovic'],
+  musetti: ['لورينزو موزيتي', 'Lorenzo Musetti', '3764'], medvedev: ['دانييل ميدفيديف', 'Daniil Medvedev', '2383'],
+  zverev: ['ألكسندر زفيريف', 'Alexander Zverev', '2375'], ruud: ['كاسبر رود', 'Casper Ruud', '2989'],
+  alcaraz: ['كارلوس ألكاراز', 'Carlos Alcaraz', '3782'], djokovic: ['نوفاك ديوكوفيتش', 'Novak Djokovic', '296'],
 };
 type Player = keyof typeof players;
 type Fixture = {
@@ -37,7 +38,7 @@ export function exhibitionMatches(date: string, recent: boolean, now: number): A
   return rows.filter(row => row.start.startsWith(selected)).map(({ pair, start, sets, round, source }) => {
     const status = sets ? 'final' : Date.parse(start) > now ? 'scheduled' : 'other';
     const sides = pair.map((key, side): AppleSide => ({
-      name: players[key][0], englishName: players[key][1], stats: [], players: [], score: null,
+      name: players[key][0], englishName: players[key][1], photo: tennisPortrait(players[key][2]), stats: [], players: [], score: null,
       winner: sets ? sets.filter(set => set[side] > set[1 - side]).length > sets.length / 2 : undefined,
       periods: (sets ?? []).map((set, i) => ({ index: i + 1, score: set[side] })),
     }));

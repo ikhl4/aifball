@@ -29,6 +29,9 @@ export type AppleSport = keyof typeof appleCompetitions;
 export type AppleStatus = 'live' | 'final' | 'scheduled' | 'other';
 export type AppleStat = { name: string; value: number };
 export type AppleSide = {
+  photo?: string;
+  logo?: string;
+  partners?: { name: string; photo?: string }[];
   name: string;
   englishName?: string;
   score: number | null;
@@ -37,7 +40,7 @@ export type AppleSide = {
   rank?: number;
   winner?: boolean;
   stats: AppleStat[];
-  players: { id: string; name: string; englishName?: string; position?: string; starter?: boolean; stats: AppleStat[] }[];
+  players: { id: string; name: string; photo?: string; englishName?: string; position?: string; starter?: boolean; stats: AppleStat[] }[];
 };
 
 export type AppleMatch = {

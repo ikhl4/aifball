@@ -1,10 +1,12 @@
+import { tennisPortrait } from './live-sports-media';
 import { exhibitionMatches } from './tennis-exhibitions';
 import { appleSchedule } from './apple-sports';
 import { appleCompetitionNames, appleCompetitions, type AppleMatch, type AppleSchedule, type AppleSide } from './apple-sports-types';
 
 type Tour = 'ATP' | 'WTA';
+type Athlete = { id?: string; displayName?: string; links?: { href?: string }[] };
 type Side = {
-  athlete?: { displayName?: string }; roster?: { displayName?: string };
+  id?: string; athlete?: Athlete; roster?: { displayName?: string; athletes?: Athlete[] };
   winner?: boolean; linescores?: { value?: number }[];
 };
 type Contest = {
@@ -39,12 +41,22 @@ const local = (value: string) => names[value] || value.replace(/^Round (\d+)$/, 
 const day = (ms: number) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10); // Riyadh UTC+3
 const dayMs = 86400000;
 
+function rosterPortrait(athlete: Athlete) {
+  const href = athlete.links?.find(link => link.href?.startsWith('https://www.espn.com/tennis/player/_/id/'))?.href;
+  return tennisPortrait(athlete.id ?? href?.split('/')[7]);
+}
+
 function player(side: Side, scheduled: boolean): AppleSide | null {
   const englishName = (side?.roster?.displayName || side?.athlete?.displayName)?.trim();
   if (!englishName || /^(TBD|TBA|BYE)$/i.test(englishName)) return null;
   const periods = scheduled ? [] : (side.linescores ?? []).flatMap(({ value }, i) =>
     typeof value === 'number' && Number.isFinite(value) ? [{ index: i + 1, score: value }] : []);
-  return { name: englishName.split(' / ').map(local).join(' / '), englishName, winner: side.winner,
+  const photo = side.athlete && !side.roster ? tennisPortrait(side.athlete.id ?? side.id) : undefined;
+  const pair = side.roster?.athletes;
+  const partners = pair?.length === 2 ? pair.map(athlete => ({
+    name: local(athlete.displayName || ''), photo: rosterPortrait(athlete),
+  })) : undefined;
+  return { photo, partners, name: englishName.split(' / ').map(local).join(' / '), englishName, winner: side.winner,
     score: null, periods, stats: [], players: [] };
 }
 

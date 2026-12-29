@@ -124,3 +124,20 @@ test('retain exhibition results during provider failures and deduplicate a rever
   assert.equal(matches.find(m=>m.id==='native-final').competition,'SIX_KINGS');
   assert.ok(matches.some(m=>m.id==='separate'&&m.competition==='ATP'));
 });
+test('live cards identify singles, doubles partners and Riyadh players without treating a roster as an athlete',async()=>{
+  const one=match('501'),pair=match('502');
+  one.competitors[0].athlete.id='3782';
+  pair.competitors[0]={id:'998',roster:{displayName:'A / B',athletes:[
+    {displayName:'A',links:[{href:'https://www.espn.com/tennis/player/_/id/2012/a'}]},
+    {displayName:'B',id:'invalid'}]}};
+  const {request}=api(()=>board(draw('mens-singles',[one]),draw('mens-doubles',[pair])));
+  const {matches}=await (await request('sport=tennis')).json();
+  const single=matches.find(m=>m.sides[0].englishName==='Carlos Alcaraz').sides[0];
+  const team=matches.find(m=>m.sides[0].englishName==='A / B').sides[0];
+  assert.match(single.photo,/\/tennis\/players\/full\/3782.png$/);
+  assert.equal(team.photo,undefined);assert.match(team.partners[0].photo,/\/2012.png$/);
+  assert.equal(team.partners[1].photo,undefined);
+  const yesterday=await (await request('sport=tennis&date=-1')).json();
+  assert.deepEqual(yesterday.matches.flatMap(m=>m.sides.map(s=>s.photo.split('/').pop())),
+    ['3764.png','3782.png','296.png','2375.png']);
+});

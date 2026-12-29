@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { appleCompetitions, appleCompetitionNames, type AppleMatch, type AppleSchedule, type AppleSport, type AppleStat } from '../../lib/apple-sports-types';
+import RankingMedia from './RankingMedia';
+import { appleCompetitions, appleCompetitionNames, type AppleSide, type AppleMatch, type AppleSchedule, type AppleSport, type AppleStat } from '../../lib/apple-sports-types';
 
 import type { ScoresLanguage } from '../../lib/football-scoreboard';
 
@@ -45,6 +46,16 @@ function summaryStats(stats: AppleStat[], language: ScoresLanguage) {
   return stats.flatMap(stat => statNames[stat.name] ? [{ ...stat, label: choose(language, statNames[stat.name], stat.name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[:;]/g, " ")) }] : []);
 }
 
+function SideMedia({ side }: { side: AppleSide }) {
+  if (side.partners?.length) return (
+    <span className="flex shrink-0 -space-x-2 rtl:space-x-reverse">
+      {side.partners.map((partner, index) => <RankingMedia key={partner.photo || index} name={partner.name} photo={partner.photo} />)}
+    </span>
+  );
+  if (side.photo || side.logo) return <RankingMedia key={side.photo || side.logo} name={side.name} photo={side.photo} logo={side.logo} />;
+  return null;
+}
+
 function MatchScore({ match, language }: { match: AppleMatch; language: ScoresLanguage }) {
   const ranked = match.format === 'golf' || match.format === 'race';
   return (
@@ -52,7 +63,10 @@ function MatchScore({ match, language }: { match: AppleMatch; language: ScoresLa
       {ranked && <span className="block font-bold">{language === "en" ? match.englishName || match.name : match.name}</span>}
       {match.sides.map((side, index) => (
         <span key={index} className="flex items-center justify-between gap-3">
-          <span className="min-w-0 break-words" dir="auto">{ranked && side.rank != null && <bdi className="me-2">{side.rank}</bdi>}{language === "en" ? side.englishName || side.name : side.name}{(match.format === 'fight' || match.format === 'tennis') && side.winner && <span className="ms-2 text-emerald-600">{choose(language, 'فائز', 'Winner')}</span>}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <SideMedia side={side} />
+            <span className="min-w-0 break-words" dir="auto">{ranked && side.rank != null && <bdi className="me-2">{side.rank}</bdi>}{language === "en" ? side.englishName || side.name : side.name}{(match.format === 'fight' || match.format === 'tennis') && side.winner && <span className="ms-2 text-emerald-600">{choose(language, 'فائز', 'Winner')}</span>}</span>
+          </span>
           {match.format === 'tennis' ? (
             <span dir="ltr" aria-label={choose(language, 'أشواط كل مجموعة', 'Games per set')} className="flex shrink-0 gap-1 tabular-nums">
               {side.periods.map(period => <span key={period.index} className="min-w-6 rounded bg-gray-400/15 px-1 text-center">{period.score}</span>)}
@@ -97,7 +111,9 @@ function MatchDetails({ eventId, live, tennis, language }: { eventId: string; li
         const playerStats = side.players.filter(player => summaryStats(player.stats, language).length);
         return (
           <section key={index} className="space-y-2">
-            <h4 className="font-bold">{language === "en" ? side.englishName || side.name : side.name} {side.formation && <bdi className="ms-1 font-normal">{side.formation}</bdi>}</h4>
+            <h4 className="flex items-center gap-2 font-bold">
+              <SideMedia side={side} />
+              {language === "en" ? side.englishName || side.name : side.name} {side.formation && <bdi className="ms-1 font-normal">{side.formation}</bdi>}</h4>
             {!tennis && side.periods.length > 1 && <p>{t('حسب الفترة', 'By period')} <bdi>{side.periods.map(period => period.score).join(' · ')}</bdi></p>}
             {teamStats.length > 0 && <p>{teamStats.map(stat => `${stat.label} ${stat.value}`).join(' · ')}</p>}
             {starters.length > 0 && <p>{t('الأساسيون:', 'Starters')} {starters.map(player => player.name).join('، ')}</p>}
@@ -105,7 +121,9 @@ function MatchDetails({ eventId, live, tennis, language }: { eventId: string; li
               <details>
                 <summary className="cursor-pointer font-semibold">{t('إحصائيات اللاعبين', 'Player statistics')}</summary>
                 <ul className="mt-2 space-y-1">
-                  {playerStats.map(player => <li key={player.id}><bdi>{language === "en" ? player.englishName || player.name : player.name}</bdi> · {summaryStats(player.stats, language).map(stat => `${stat.label} ${stat.value}`).join(' · ')}</li>)}
+                  {playerStats.map(player => <li key={player.id} className="flex items-center gap-2">
+                    {player.photo && <RankingMedia key={player.photo} name={player.name} photo={player.photo} />}
+                    <span><bdi>{language === "en" ? player.englishName || player.name : player.name}</bdi> · {summaryStats(player.stats, language).map(stat => `${stat.label} ${stat.value}`).join(' · ')}</span></li>)}
                 </ul>
               </details>
             )}
