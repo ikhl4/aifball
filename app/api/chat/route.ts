@@ -285,11 +285,15 @@ export async function POST(req: Request) {
     const quick = plainRequest && !topic ? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
-    const clubScope = plainRequest && !english && !sport && !quick && !directAnswer
-      ? clubStatsIntent(fan && (fan.kind==='rank'||fan.kind==='stats')
+    // The fast path only covers the current domestic table. Never replace a
+    // requested season with today's standings, including on a club switch.
+    const shortStat = fan?.kind==='rank'||fan?.kind==='points'||fan?.kind==='scored'||fan?.kind==='conceded'
+      ? fan.kind : undefined;
+    const clubScope = plainRequest && !english && !sport && !quick && !directAnswer && !fan?.season
+      ? clubStatsIntent(fan && (shortStat||fan.kind==='stats')
         ? 'إحصائيات نادي '+(fan.club.name==='برشلونة الإسباني'?'برشلونة في الدوري الإسباني':fan.club.name)
         : query,topic) : undefined;
-    const clubAnswer = clubScope ? await clubStatsAnswer(clubScope,req.signal,fan?.kind==='rank') : undefined;
+    const clubAnswer = clubScope ? await clubStatsAnswer(clubScope,req.signal,shortStat) : undefined;
     const immediateAnswer = quick || directAnswer || clubAnswer || (!sport && !fan && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
