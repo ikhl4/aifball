@@ -1,0 +1,136 @@
+import { clubMentions, teamSearchNames } from './football-names-ar';
+// Football chat only. Match the complete request, not a substring of a
+// federation, player, city, different sport or explicitly qualified club.
+const normalize=(s:string)=>s.normalize('NFKD').replace(/[\p{M}ـ]/gu,'').replace(/[أإآٱ]/g,'ا')
+  .replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/(.)\1{2,}/gu,'$1')
+  .replace(/[؟?!،,.…]/g,' ').replace(/\s+/g,' ').trim();
+
+type Club={name:string;search:string;names:string[]};
+const clubs:Club[]=[
+  {name:'الاتحاد السعودي',search:'Al Ittihad Jeddah, Saudi Arabia',names:['الاتحاد','الاتحاد السعودي','اتحاد جده','الاتحاد جده','اتحاد جدة السعودي','اتحاد']},
+  {name:'الهلال السعودي',search:'Al Hilal SFC, Riyadh, Saudi Arabia',names:['الهلال','الهلال السعودي','هلال الرياض','هلال']},
+  {name:'برشلونة الإسباني',search:'FC Barcelona, Spain',names:['برشلونة','برشلونة الإسباني','برشلونة إسباني','البارسا','برسا','برشا','البرشا','البلوغرانا']},
+  {name:'النصر السعودي',search:'Al Nassr, Riyadh, Saudi Arabia',names:['النصر','النصر السعودي','نصر الرياض']},
+  {name:'الأهلي السعودي',search:'Al Ahli Jeddah, Saudi Arabia',names:['الأهلي','الأهلي السعودي','أهلي جدة','الأهلي جدة']},
+  {name:'الاتحاد السكندري',search:'Al Ittihad Alexandria, Egypt',names:['الاتحاد السكندري','الاتحاد المصري','اتحاد الإسكندرية','اتحاد سكندري','الاتحاد السكندرى المصري']},
+  {name:'الهلال السوداني',search:'Al Hilal Omdurman, Sudan',names:['الهلال السوداني','هلال أم درمان','الهلال أم درمان']},
+  {name:'الأهلي المصري',search:'Al Ahly SC, Cairo, Egypt',names:['الأهلي المصري','أهلي مصر','الأهلي القاهري']},
+];
+
+const names = new Map(clubs.flatMap(club=>[club.name,...club.names].map(n=>[normalize(n),club] as const)));
+// Other unambiguous team names are resolved using the existing football
+// dictionary. Never synthesize a country for a name outside the local list.
+function exactClub(span:string):Club|undefined {
+  const alias=span.replace(/^لل/,'ال').replace(/^[بل](?=ال)/,'');
+  const known=names.get(span) ?? names.get(alias);
+  if(known)return known;
+  if(!/^[ء-ي ]+$/.test(alias)||/^(?:الاتحاد|الهلال|الاهلي|النصر|الرياض|الشباب|الفتح|السد|الخليج|الريال)$/.test(alias))return;
+  const found=clubMentions(alias);
+  if(found.length!==1)return;
+  const [club]=found;
+  if(!teamSearchNames(club.en).some(a=>normalize(a)===alias))return;
+  return {name:club.ar,search:club.en,names:[club.ar]};
+}
+
+const leads=[
+ ['news','آخر أخبار نادي'],
+ ['profile','معلومات عن نادي'],
+ ['rank','ما ترتيب فريق'],
+ ['stats','إحصائيات نادي'],
+ ['next','متى مباراة'],
+ ['last','نتيجة آخر مباراة'],
+] as const;
+type Kind=typeof leads[number][0];
+type FanTurn={club:Club;kind:Kind;query:string;today:boolean};
+function intent(s:string):Kind|undefined {
+  if(/^(?:وش|ايش) (?:صاير|صار)(?: (?:ووش |وش |و ?)ما ?صار)?$/.test(s))return 'news';
+  if(/^(?:(?:وش|ايش|شلون|ش|وش هي|وش اخر|وش جديد|وش هي اخر|اخر|جديد|ايش اخر) )?(?:ال)?(?:علوم|علومه|علومهم|اخبار|اخباره|اخبارهم|مستجدات|مستجداته|جديده|جديدهم|هرجه|سالفه|وضع|وضعه|حال|احوال|احواله|جديد|صار|صاير|قايلين|مسوي|مسوين|سوا|سوي|مستجد)$/.test(s))return 'news';
+  if(/^(?:علمني وش صار|وش فيه|وش السالفه|وش الوضع|وش عندهم|بشرني|طمني|وش وضعهم|شلونه|وش اخر شي|وش جديدهم|وش الجديد|وش اخر الاخبار|وش عنده|وش اخبار النادي|وش علوم النادي|وش حاصل|وش اخر علوم|وش جديد عليه|كيف حاله|كيف حالهم|وش سالفته|وش وضع النادي|وش العلوم|وش مستجدات الفريق|وش اخبار الفريق|وش علوم الفريق)$/.test(s))return 'news';
+  if(/^وش (?:صار|صاير) (?:عليه|عليهم|فيه|معه|معهم)$/.test(s))return 'news';
+  if(/^(?:معلومات|معلوماته|معلومه|نبذه|تعريف|من هو|وش هو|عرفني|كلمني|علمني|حدثني|تكلم|سولف لي|وش تعرف|منهو|مين هو|وش قصه|وش قصته|معلومات عامه|اهم المعلومات|معلومات بسيطه|وش عندك|معلومات سريعه)$/.test(s))return 'profile';
+  if(/^(?:(?:وش|ايش|كم|وين|ما|ماهو|وش هو|وش صار) )?(?:ال)?(?:ترتيب|ترتيبه|ترتيبهم|مركز|مركزه|مرتبته)(?: بالدوري| في الدوري| كم)?$/.test(s)||/^(?:بكم|وينه بالدوري|وين بالدوري|وين واصل بالدوري|اي مركز|المركز كم|كم ترتيبه|كم مركزه|باي مركز|وينه بالترتيب)$/.test(s))return 'rank';
+  if(/^(?:(?:وش|ايش|كم|كيف|ابرز|اهم) )?(?:ال)?(?:احصا(?:ءات|يي?ات)(?:ه|هم)?|ارقام|ارقامه|ارقامهم)$/.test(s))return 'stats';
+  if(/^(?:متي يلعب|متي يلعبون|متي بيلعب|متي لعبه|متي مباراه|متي مباراته|متي مباراتهم|مباراته الجايه|مباراه الجايه|متي مباراه الجايه|متي مباراته الجايه|متي الجايه|مع مين يلعب|مين خصمه الجاي|متي مباراه القادمه|متي مباراته القادمه|متي يلعب المره الجايه|متي مباراه القادمه)$/.test(s))return 'next';
+  if(/^(?:وش سوي باخر مباراه|وش سوا باخر مباراه|نتيجه اخر مباراه|اخر مباراه|كم انتهت اخر مباراه|كم كانت اخر مباراه|وش نتيجه اخر مباراه|اخر مباراه كم انتهت)$/.test(s))return 'last';
+}
+
+function make(club:Club,kind:Kind,today=false):FanTurn {
+  const prefix=leads.find(pair=>pair[0]===kind)![1];
+  return {club,kind,today,query:prefix+' '+club.name+(kind==='next'?' القادمة':today?' اليوم':'')};
+}
+
+// Only a user question with a known topic can supply an omitted subject.
+// Never parse the assistant's answer, or carry one team into a comparison.
+export function fanTurn(input:string,previous=''):FanTurn|undefined {
+  if(typeof input!=='string' || !input || input.length>155 || /[<>\n]/.test(input))return;
+  // Voice dictation can echo «الهلال، الهلال السعودي» before the qualifier.
+  const raw=normalize(input).replace(/^ال([^ ]{3,}) ال\1(?= |$)/,'ال$1')
+    .replace(/^برشلونه برشلونه (?:ال)?اسباني$/,'برشلونه الاسباني').replace(/^(?:طيب )?ووش /,'وش ').replace(/^(?:بشكل عام |عموما )/,'');
+  const swap=/^(?:طيب |زين |تمام )?(?:و(?!ش|ين|شوف)|وش عن |ماذا عن |اقصد |لا اقصد |لا قصدي |قصدي )/.test(raw);
+  const q=raw.replace(/^(?:طيب|زين|تمام|ايه|نعم|اي) /,'').replace(/^(?:لا )?(?:قصدي|اقصد|ماذا عن|وش عن) /,'')
+    .replace(/^و(?=ال|برشل|برشا|برسا|ليفربول|كم |متي |اخر |ايش |اخبار|احصا|ارقام|ترتيب|مبارا|نتيجه|وش )/,'').trim()
+    .replace(/^(?:ممكن|لو سمحت|تكفي|بالله) /,'')
+    .replace(/^(?:ودي اعرف|ابي اعرف|ابغي اعرف|ودي|ابي|ابغي|ابغ|عطني|اعطني|عطيني|اعطيني|هات|ورني|جب لي|جيب لي|ابغالي) (?:لي )?/,'')
+    .replace(/^اليوم (?=وش |اخبار |علوم )(.+)$/,'$1 اليوم')
+    .replace(/^(?:بسرعه|باختصار|بالله) /,'').replace(/ (?:وبشكل عام|بالله|بسرعه|باختصار|بشكل سريع|بشكل عام|الحين|حاليا|الان|اللحين|تكفي)$/,'');
+  if(!q)return;
+  const today=/(?:^| )اليوم$/.test(q);
+  const words=q.replace(/ اليوم$/,'').split(' ');
+  if(words.length>19)return;
+  const prior=()=>previous && previous.length<=155 ? fanTurn(previous) : undefined;
+  if(swap){
+    const old=prior();
+    const family=old?.club.name.split(' ')[0];
+    const correction=family && names.get(normalize(family+' '+q));
+    if(correction && old)return make(correction,old.kind,old.today);
+  }
+  // Use complete aliases. Extra words have to be an understood request;
+  // "الاتحاد الليبي" cannot be reduced to "الاتحاد".
+  for(let i=0;i<words.length;i++){
+    for(let k=Math.min(words.length,i+4);k>i;k--){
+      const span=words.slice(i,k).join(' ');
+      const team=exactClub(span);
+      if(!team)continue;
+      const left=words.slice(0,i).join(' ').replace(/(?:^| )(?:عن|علي|مع|عند|في|ل|حق|لنادي|نادي|لفريق|فريق|بنادي|بفريق|حول)(?: (?:نادي|فريق))?$/,'').trim();
+      const right=words.slice(k).join(' ');
+      const ask=(left+' '+right).trim();
+      const old=swap&&!ask ? prior() : undefined;
+      const kind=ask?intent(ask):old?.kind??'profile';
+      if(!kind || (today && kind!=='news') || (!ask && !swap && q!==span && !/^(?:نادي|فريق) /.test(q)))continue;
+      if(!ask && ['هلال','اتحاد'].includes(span) && !swap && !/^نادي /.test(q))continue;
+      return make(team,kind,today||Boolean(old?.today));
+    }
+  }
+  const kind=intent(words.join(' '));
+  if(!kind||!previous||(today&&kind!=='news'))return;
+  const old=prior();
+  if(old)return make(old.club,kind,today);
+}
+
+export function fanGuide(turn:FanTurn,riyadh:string) {
+  const who='المقصود '+turn.club.name+' ('+turn.club.search+'). ثبّت هذه الهوية في البحث والجواب دون سؤال توضيحي ولا تغيّر النادي بسبب سؤال سابق. ';
+  const brief='جاوب مباشرة بعربي سعودي بسيط ومفهوم، دون مقدمة أو سؤال ختامي. ابدأ بأهم معلومة مؤكدة. لا تذكر المواقع والروابط في الجواب.';
+  if(turn.kind==='news')return '\n'+who+brief+' تاريخ الرياض '+riyadh+
+    '. تحقّق من آخر الأخبار قبل الإجابة. لخّص المتاح في ثلاث نقاط قصيرة كحد أقصى مع تاريخ كل حدث، ولا تكرر الخبر. لا تستبدل الأخبار بجدول مباريات أو تعريف. افصل الرسمي عن التقارير، ولا تعرض الإشاعة كحقيقة. '+
+    (turn.today?'اقتصر على ما ثبت اليوم.':'ابدأ بآخر 48 ساعة، وعند الحاجة ارجع لأسبوع بحد أقصى وبيّن التاريخ.')+
+    ' إن تعذّر تأكيد خبر حديث قل ذلك مباشرة بلا اختلاق.';
+  if(turn.kind==='profile')return '\n'+who+brief+' عرّف بالنادي في جملتين عن مقره وبطولته وأبرز ما يميزه. تحقّق من أي معلومة متغيرة قبل ذكرها.';
+  return '\n'+who+(turn.kind==='stats'?'':brief);
+}
+
+// In an open question keep the user's entire text ("وش صار على صفقة الاتحاد؟").
+// Hint only on a single bare name, never a different location, sport or category.
+export function fanHint(input:string) {
+  if(!input || input.length>240 || /[\n<>]/.test(input))return '';
+  const q=normalize(input);
+  if(!/(?:^| )(?:وش|ووش|ابي|ابغي|ودي|مين|كم|وين|ليش|ايش|عطني|عطيني|وشو|متي|شرايك|وشرايك|وشلون|علمني|هل|كيف|ترتيب|اهداف|هداف|صفقه|صفقات|انتقالات|اخبار|مباراه|مدرب|لاعب)(?: |$)/.test(q))return '';
+  const short='\nافهم العامية من سياق السؤال الرياضي. جاوب بالعربية السعودية البسيطة إذا كان السؤال بالعامية، وابدأ بالزبدة. حافظ على التفاصيل المطلوبة ولا تطلب إعادة الصياغة بالفصحى. ';
+  if(/منتخب|اتحاد كره|اتحاد القدم|الاتحاد الدولي|الاتحاد السعودي|الاتحاد الاوروب|الاتحاد الاسيو|السعوديه|نساء|بنات|الناشيين|الناشي|رديف|الاولمبي|سيدات|كويت|الاردني|سله|طائره|الصالات|للشباب|تحت |سكندر|سودان|ام درمان|بيروت|فلسطين|تونس|سوريا|السوري|الاردن|اردني|البحرين|الجزاير|الجزائر|المغرب|قطر|مصر|امارات|طرابلس|ليبي|الكويت|العراق|الافريقي|افريقيا|الاسيوي لكره|مونديال السيدات/.test(q))return short;
+  const hits=[...q.matchAll(/(?:^| )(?:و|ب|ل)?(الاتحاد|الهلال|برشلونه|للاتحاد|للهلال)(?= |$)/g)];
+  if(hits.length!==1)return short;
+  const m=hits[0];
+  const next=q.slice((m.index??0)+m[0].length).trim();
+  if(next&&!/^(?:في|مع|من|ضد|علي|الي|عند|بخصوص|هذا|هالموسم|هالسنه|الموسم|للموسم|اللي|امس|اليوم|بكره|يوم|الحين|الان|كم|وش|متي|وين|كيف|ليه|ليش|بكم|لو|بعد|قبل|بسبب|عشان|سنه|عام|وقع|جاب|باع|يلعب|بيلعب|اخذ|سجل|فاز|انهزم|خسر|بالدوري|للدوري|دوري|بالبطوله|بالكاس|بالابطال|بالشتويه|بالصيف|انتقل|تعاقد|يقدر|ناوي|عنده|له|[0-9٠-٩]+)(?: |$)/.test(next))return short;
+  const club=names.get(m[1].replace(/^لل/,'ال'));
+  return short+(club?'في سؤال كرة القدم هذا، عند غياب أي تحديد آخر في كلام السائل أو سياق المتابعة، المقصود '+club.name+' ('+club.search+'). أجب عن طلبه المحدد لا عن النادي عموما ولا تسأل «أي نادٍ؟». ':'');
+}

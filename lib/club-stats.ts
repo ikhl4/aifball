@@ -82,27 +82,30 @@ export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,l
 type Bundle={table?:Table;games?:Schedule;leaders?:Leaders};
 const pending=new Map<string,Promise<Bundle>>();
 const cache=new Map<string,{until:number;data:Bundle}>();
-async function load(scope:ClubScope) {
+async function load(scope:ClubScope,rankOnly:boolean) {
   const {code,year}=scope, data:Bundle={};
   const controller=new AbortController();
   const request=(name:string)=>new Request('https://aifball.com/api/'+name+'?league='+encodeURIComponent(code)+'&season='+year,{signal:controller.signal});
   const table=import('../app/api/standings/route').then(m=>m.GET(request('standings')))
     .then(async r=>{if(r.ok)data.table=await r.json();}).catch(()=>{});
-  const games=import('../app/api/league-fixtures/route').then(m=>m.GET(request('league-fixtures')))
+  const games=rankOnly?undefined:import('../app/api/league-fixtures/route').then(m=>m.GET(request('league-fixtures')))
     .then(async r=>{if(r.ok)data.games=await r.json();}).catch(()=>{});
-  const leaders=import('./espn-leaders').then(m=>m.espnLeaders(code,year)).then(result=>{data.leaders=result;}).catch(()=>{});
+  const leaders=rankOnly?undefined:import('./espn-leaders').then(m=>m.espnLeaders(code,year)).then(result=>{data.leaders=result;}).catch(()=>{});
   let deadline:ReturnType<typeof setTimeout>|undefined;
   try{
-    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,1800);})]);
+    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,rankOnly?1250:1800);})]);
     return {...data};
   } finally {
     if(deadline!==undefined)clearTimeout(deadline);
     controller.abort();
   }
 }
-export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal){
-  const id=scope.code+':'+scope.year;
-  const render=(data:Bundle)=>data.table && renderClubStats(scope,data.table,data.games,data.leaders);
+export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal,rankOnly=false){
+  const id=scope.code+':'+scope.year+(rankOnly?':rank':'');
+  const render=(data:Bundle)=>{
+    const report=data.table && renderClubStats(scope,data.table,data.games,data.leaders);
+    return rankOnly ? report?.split('\n\n',2).join('\n\n') : report;
+  };
   signal.throwIfAborted();
   try {
     const hit=cache.get(id);
@@ -112,7 +115,7 @@ export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal){
     }
     let task=pending.get(id);
     if(!task){
-      task=load(scope).finally(()=>pending.delete(id));
+      task=load(scope,rankOnly).finally(()=>pending.delete(id));
       pending.set(id,task);
     }
     const data=await task;

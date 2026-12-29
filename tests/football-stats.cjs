@@ -61,3 +61,18 @@ test('concurrent questions share league reads, repeat hits reuse verified rows a
  const stopped=new AbortController();stopped.abort();
  await assert.rejects(clubStatsAnswer(scope,stopped.signal),{name:'AbortError'});
 });
+test('a short ranking request only reads the table, and its cache cannot replace full statistics',async()=>{
+ let tables=0,fixtures=0,leaders=0;
+ const {clubStatsAnswer}=load({
+   '../app/api/standings/route':{GET:async()=>{tables++;return Response.json(table)}},
+   '../app/api/league-fixtures/route':{GET:async()=>{fixtures++;return Response.json(schedule)}},
+   './espn-leaders':{espnLeaders:async()=>{leaders++;return undefined}}
+ })('lib/club-stats');
+ const signal=new AbortController().signal;
+ const quick=await clubStatsAnswer(scope,signal,true);
+ assert.match(quick,/المركز/);assert.doesNotMatch(quick,/المؤشر/);
+ assert.equal(await clubStatsAnswer(scope,signal,true),quick);
+ assert.deepEqual([tables,fixtures,leaders],[1,0,0]);
+ assert.match(await clubStatsAnswer(scope,signal),/المؤشر/);
+ assert.deepEqual([tables,fixtures,leaders],[2,1,1]);
+});
