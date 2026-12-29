@@ -8,6 +8,8 @@ import { careerExample, careerFollowup, careerQuestions } from '../lib/football-
 import { clubFollowup, clubQuestions } from '../lib/club-turn';
 import { leagueFollowup, tableQuestions, tableFollowup } from '../lib/league-followup';
 import { finalAnswer, finalQuestions, finalResearchQuery } from '../lib/final-results';
+import { followupTopic, nextTopic, previousReferences, sportQuestions } from '../lib/ask-context';
+import { instantMath, mathTurn } from '../lib/sports-math';
 import { quickExplanation, quickContinuation, conceptQuestions, definitionFollowup, rankingFollowup, sportContext } from '../lib/sports-replies';
 import { nextProseFrame, replyPhase, waitLabel, type ReplyPhase } from '../lib/reply-flow';
 import { answerLocale, researchQuestion } from '../lib/club-search';
@@ -66,6 +68,7 @@ interface Message {
   content: string;
   userQuery?: string;
   clubQuery?: string;
+  askTopic?: string;
   imageUrls?: string[];
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
@@ -106,7 +109,7 @@ const DISCOVERY_QUESTIONS: SuggestionCard[] = [
   { question: 'عطني لاعب لعب في ٣ أندية فقط', tag: 'مسيرة لاعب', icon: 'pitch' },
   { question: 'من لعب للهلال والاتحاد والشباب؟', tag: 'الكرة السعودية', icon: 'search' },
   { question: 'عطني ٣ لاعبين لعبوا في ٥ أندية لكل لاعب', tag: 'تحدي الأسماء', icon: 'activity' },
-  { question: 'من أول منتخب عربي وصل لنصف نهائي كأس العالم؟', tag: 'كأس العالم', icon: 'clipboard' },
+  { question: 'ركضت ٥ كم في ٢٥ دقيقة، كم البيس؟', tag: 'الجري', icon: 'activity' },
   { question: 'كيف نقيس جودة صناعة الفرص باستخدام xG وxA والتمريرات التقدمية؟', tag: 'الإحصاء المتقدم', icon: 'chart' },
   { question: 'كيف تبني الأندية استراتيجية انتقالات مستدامة فنيًا وماليًا؟', tag: 'الإدارة الرياضية', icon: 'briefcase' },
   { question: 'كيف تطورت الأدوار التكتيكية للاعبي الوسط عبر تاريخ كرة القدم؟', tag: 'التاريخ الكروي', icon: 'history' },
@@ -133,7 +136,7 @@ const englishDiscoveryQuestions: SuggestionCard[][] = [
     { question: 'Name a player who played for exactly three clubs', tag: 'Player careers', icon: 'pitch' },
     { question: 'Who played for Al Hilal, Al Ittihad and Al Shabab?', tag: 'Saudi football', icon: 'activity' },
     { question: 'Name three players who played for five clubs each', tag: 'Football trivia', icon: 'activity' },
-    { question: 'Which Arab team first reached a World Cup semi-final?', tag: 'World Cup', icon: 'chart' },
+    { question: 'I ran 5 km in 25 minutes. What is my pace?', tag: 'Running', icon: 'activity' },
   ],
   [
     { question: 'How do teams create overloads in midfield?', tag: 'Tactics', icon: 'pitch' },
@@ -956,6 +959,8 @@ export default function FootPlayChat() {
   const lastMessage = messages[messages.length-1];
   const suggestionsEn = answerLocale(lastMessage?.clubQuery ?? lastMessage?.userQuery ?? '',language)==='en';
   const lastClubQuery = lastMessage?.role === 'assistant' ? lastMessage.clubQuery ?? lastMessage.userQuery : undefined;
+  const sportChips = !loading && lastMessage?.role === 'assistant' && !/<aifball-/i.test(lastMessage.content)
+    ? sportQuestions(sportContext(lastMessage.askTopic ?? lastMessage.userQuery ?? '')?.[1], suggestionsEn) : undefined;
   const careerChips = !loading && lastMessage?.role === 'assistant'
     ? careerQuestions(lastMessage.userQuery || '', lastMessage.content, suggestionsEn) : undefined;
   const tableChips = !loading && lastMessage?.role === 'assistant' ? tableQuestions(lastMessage.content, suggestionsEn) : undefined;
@@ -1393,6 +1398,8 @@ export default function FootPlayChat() {
 
     const previousAnswer = messages[messages.length - 1];
     const previousText = files.length === 0 && previousAnswer?.role === 'assistant' ? previousAnswer.content : '';
+    const priorTopic = previousText && !/<aifball-(?!player)|انقطع الاتصال|توقف الاتصال|تعذّر الاتصال|connection ended|failed to connect/i.test(previousText)
+      ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
     const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     const base = [...messages, userMsg];
@@ -1413,9 +1420,11 @@ export default function FootPlayChat() {
     // Never substitute a static answer for an attachment, match or analysis.
     if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = responseLanguage;
-      const content = careerExample(careerQuery ?? query, locale) ?? finalAnswer(query, locale, previousText) ?? quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
+      const calculation = mathTurn(query, priorTopic, previousText, locale);
+      const content = instantMath(query, locale) ?? calculation?.answer
+        ?? previousReferences(query, previousText, locale) ?? careerExample(careerQuery ?? query, locale) ?? finalAnswer(query, locale, previousText) ?? quickContinuation(query, previousText, locale) ?? quickExplanation(query, locale);
       if (content) {
-        const result: Message[] = [...base, { role: 'assistant', content, userQuery: careerQuery ?? query }];
+        const result: Message[] = [...base, { role: 'assistant', content, userQuery: careerQuery ?? query, askTopic: calculation?.question ?? careerQuery ?? nextTopic(query,followupTopic(query, priorTopic)) }];
         setMessages(result);
         saveSession(id, conversationId, result);
         return;
@@ -1486,10 +1495,12 @@ export default function FootPlayChat() {
       return;
     }
 
-    const lookupSeed = (careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const topic = scopedQuestion === query && !analysisModeForQuery(query,previousText)
+      ? followupTopic(query,priorTopic) : undefined;
+    const lookupSeed = (topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
-      { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery },
+      { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
     ];
 
     setReplyStage('start');
@@ -1643,6 +1654,7 @@ export default function FootPlayChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: scopedQuestion,
+          ...(topic ? { prior_question: topic } : {}),
           language,
           conversation_id: conversationId,
           documentary_context: (() => {
@@ -2352,7 +2364,7 @@ export default function FootPlayChat() {
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')} className="mt-3">
                             <p className="mb-2 text-sm font-bold text-emerald-500">{suggestion('أسئلة مقترحة', 'Suggested questions')}</p>
                             <div className="flex flex-wrap gap-2">
-                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
                                 suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
                                 suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
                                 suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),
@@ -2630,7 +2642,7 @@ export default function FootPlayChat() {
               placeholder={
                 isListening
                   ? t('جاري الاستماع لصوتك...', 'Listening…')
-                  : t('اسأل عن لاعب، نادٍ، بطولة أو أي معلومة كروية…', 'Ask about players, clubs or any football question…')
+                  : t('اسأل عن أي رياضة أو لاعب أو بطولة…', 'Ask about any sport, player or competition…')
               }
               className={`flex-1 min-w-0 max-h-[104px] resize-none overflow-y-auto bg-transparent px-2 sm:px-3 py-2 text-sm leading-6 focus:outline-none ${
                 isDarkMode

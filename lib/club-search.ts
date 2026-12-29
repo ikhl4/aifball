@@ -12,11 +12,13 @@ export function answerLocale(query:string, ui:unknown) {
   const withoutSource=normalized.replace(/(?:ابحث|دور|فتش|المصادر|مصادر|البحث|search|sources?)\s+(?:ب(?:اللغه |اللغة |ال)?|in )?(?:انجليزي|انقليزي|انكليزي|عربي|ايطالي|فرنسي|اسباني|الماني|english|arabic|italian|spanish|french|german)[هة]?/gi,'');
   const explicit=reply?.[1] || withoutSource.match(/(?:ب(?:اللغه |اللغة |ال)?|\bin\s+)(انجليزي|انقليزي|انكليزي|عربي|ايطالي|فرنسي|اسباني|الماني|english|arabic|italian|spanish|german|french)/i)?.[1];
   if(explicit)return /انجليزي|انقليزي|انكليزي|english/.test(explicit)?'en':/عربي|arabic/.test(explicit)?'ar':'other';
+  if(!/[ء-ي]/.test(normalized)&&/^(?:and |but )?(?:sources?|which|why|how|his|her|their|without|today|tomorrow|yesterday|last season|in detail|verify|are you sure|more details|tell me more|compare|where did|simplify|someone else|any others|double.check|shorter|what about|who won it|what|give|check again)\b/i.test(normalized))return 'en';
   if(/^(?:who|what|when|how|where|give|show|tell|compare|can you|please|list|explain|define|why|which)\b/i.test(normalized))return 'en';
   if(!/[ء-ي]/.test(normalized) && /^(?:summari[sz]e|simplify|example|(?:your )?source|another example|in one sentence|short version|drivers|constructors|men|women|do|does|did|is|are|could|would|should|will|was|were|isn't|can|and|now|then|yes|no)\b/i.test(normalized))return 'en';
   if(/[ء-ي]/.test(normalized))return 'ar';
   if(/\b(?:final|shootout|penalties|scorers|euro|score|extra time)\b/i.test(normalized))return 'en';
   if(/\b(?:who|what|when|how|where|give|show|clubs?|played|represented|stats|statistics|standings|fixtures?|news|rankings?|explain|goals|results?|matches|highlights|season|players?|tell|compare|latest|top|assists|injuries)\b/i.test(normalized))return 'en';
+  if(!/[ء-ي]/.test(normalized)&&/\b(?:pace|swam|ran|scored|attempts?|made|shots?|percentage|per 90|minutes?|per game|per match|motogp|wimbledon|playoffs|olympics|mma|volleyball|f1|ufc|athletics|cricket|boxing|hockey)\b/i.test(normalized))return 'en';
   return ui==='en'?'en':'ar';
 }
 
@@ -29,19 +31,20 @@ export function researchQuestion(query:string) {
   return !/^(?:ترجم|لخص النص|اعد صياغ|صمم|ارسم|اكتب (?:لي )?(?:قصيده|تغريد|منشور)|اختبرني|لعبه|لغز|translate\b|rewrite\b|draw\b|design\b|quiz\b)/i.test(q);
 }
 
-export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'|'english-first'|'arabic-retry'='agent', sport?:string) {
+export function searchInstructions(query:string, ui:unknown, stage:'agent'|'arabic'|'english'|'english-first'|'arabic-retry'='agent', sport?:string, prior?:string) {
   const locale=answerLocale(query,ui);
-  const teams=sport?[]:clubMentions(query).slice(0,6);
+  const subject=prior?prior+' '+query:query;
+  const teams=sport?[]:clubMentions(subject).slice(0,6);
   const names=teams.map(c=>c.ar+' = '+c.en).join('؛ ');
   const language=locale==='other'?'\nالتزم بلغة الرد التي طلبها المستخدم صراحةً.':preferredAnswerLanguage(locale);
   const identity=names?'\nتهجئات بحث لنفس الأندية (ليست إثباتًا للهوية): '+names+'. اعرض الاسم العربي المعتمد في الرد العربي. لا تحول اسم النادي إلى بطاقة لاعب. تحقق من البلد والفئة والبطولة.':'';
-  const scope=query.normalize('NFKD').replace(/\p{M}/gu,'');
+  const scope=subject.normalize('NFKD').replace(/\p{M}/gu,'');
   const topic=/احصا|ارقام|stats?|statistics/i.test(scope)?(teams.length?'team statistics':'statistics'):
     /ترتيب|مركز|نقاط|standings|points/i.test(scope)?'league standings':
     /لعب ل|لعب في|لعبوا|مثل الانديه|played for/i.test(scope)?'senior club career appearances':
     /اصابات|injuries/i.test(scope)?'injuries':
     /اخبار|news/i.test(scope)?'football news':'football';
-  const years=query.match(/[0-9٠-٩]{4}(?:[-/][0-9٠-٩]{2,4})?/g)?.slice(0,3).join(' ')||'';
+  const years=subject.match(/[0-9٠-٩]{4}(?:[-/][0-9٠-٩]{2,4})?/g)?.slice(0,3).join(' ')||'';
   const englishHint=stage==='english' && sport?' Search in English: '+sport+' '+years+'. Preserve the sport, competition, category and individual in the translated search. ':stage==='english' && teams.length?' Search: '+[...teams.map(c=>c.en),topic,years].join(' ').trim()+'. ':'';
   const order=stage==='english-first'
     ? 'When external evidence is needed, search in English first with official names and the requested time range. If insufficient, output only '+miss+' to continue in Arabic. Never print a search preamble.'

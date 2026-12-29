@@ -23,7 +23,7 @@ export function ambiguousPlayerQuestion(query: string, options: { hasImage?: boo
 }
 // A football player card is not a default for short sports questions or terms.
 export function isSportsTopic(q:string) {
-  return /(?:تنس الطاولة|كرة السلة|كرة الطائرة|كرة اليد|كرة المضرب|التنس|فورمولا|البيسبول|الكريكيت|الملاكمة|الاولمبياد|الأولمبياد|السلة|التسلل|الفار|الأهداف المتوقعة|الاهداف المتوقعة|فارق الأهداف|فارق الاهداف|تريبل دبل|تربل دبل|تكتيك|قانون اللعبة|التمريرات المفتاحية|\b(?:basketball|tennis|formula 1|f1|nba|wnba|mlb|nfl|nhl|atp|wta|offside|xg|xga|xA|var|triple.double)\b)/i.test(q);
+  return /(?:السباحة|السباحه|ألعاب القوى|العاب القوى|الريشة الطائرة|الماراثون|الهوكي|رياضة البادل|الجولف|هوكي الجليد|الفنون القتالية|المصارعة|المبارزة|الجمباز|تنس الطاولة|كرة السلة|كرة الطائرة|كرة اليد|كرة المضرب|التنس|فورمولا|البيسبول|الكريكيت|الملاكمة|الاولمبياد|الأولمبياد|السلة|التسلل|الفار|الأهداف المتوقعة|الاهداف المتوقعة|فارق الأهداف|فارق الاهداف|تريبل دبل|تربل دبل|تكتيك|قانون اللعبة|التمريرات المفتاحية|\b(?:basketball|tennis|formula 1|f1|volleyball|handball|golf|motogp|chess|swimming|ufc|mma|boxing|cricket|olympics|baseball|hockey|athletics|marathon|rugby|padel|fiba|lakers|nba|wnba|mlb|nfl|nhl|atp|wta|offside|xg|xga|xA|var|triple.double)\b)/i.test(q);
 }
 // An unnamed player is the answer to a clue, not a name to look up.
 export function footballTriviaIntent(query:string):boolean {

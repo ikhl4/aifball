@@ -1,4 +1,6 @@
 import { finalAnswer } from '../../../lib/final-results';
+import { followupTopic, followupGuide } from '../../../lib/ask-context';
+import { instantMath } from '../../../lib/sports-math';
 import { quickExplanation, sportContext, replyStyle, sportsPrompt, directRanking } from '../../../lib/sports-replies';
 import { evidenceRules } from '../../../lib/football-evidence';
 import { footballAnswer, footballIntent } from '../../../lib/football-answers';
@@ -270,10 +272,11 @@ export async function POST(req: Request) {
     if (!query) return NextResponse.json({ error: 'السؤال فارغ' }, { status: 400 });
     const locale=answerLocale(query,body.language);
     const english = locale!=='ar';
-    const sport=sportContext(query);
     const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
-    const quick = plainRequest ? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
-    const factIntent = !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
+    const topic=plainRequest?followupTopic(query,body.prior_question):undefined;
+    const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
+    const quick = plainRequest && !topic ? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
+    const factIntent = !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
     const immediateAnswer = quick || directAnswer || (!sport && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
@@ -422,7 +425,7 @@ export async function POST(req: Request) {
 
     // Queries, conversation IDs and provider errors must stay out of public diagnostics.
 
-    const { playerCareer, nameOnlyPlayer } = sport ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
+    const { playerCareer, nameOnlyPlayer } = sport || topic ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
     const baseQuery = /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
@@ -465,14 +468,14 @@ export async function POST(req: Request) {
     const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
       !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
     const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
-      ? query + sportsPrompt(query,Boolean(conversation_id)) + accuracyRules + OUTPUT_LANGUAGE_RULES
+      ? query + sportsPrompt(sportContext(query)?query:topic||query,Boolean(conversation_id||topic)) + accuracyRules + OUTPUT_LANGUAGE_RULES
       : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
     const trivia = bilingual && !sport && footballTriviaIntent(query);
     const style=trivia ? triviaRules : !sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
-      ? replyStyle(query,Boolean(conversation_id)) : '';
+      ? replyStyle(query,Boolean(conversation_id||topic)) : '';
     const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+searchInstructions(query,body.language,stage,sport?.[1])+style,
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style,
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
     });
 
