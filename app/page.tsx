@@ -54,7 +54,6 @@ import ChatImageCard from './components/ChatImageCard';
 import FootballNewsCards from './components/FootballNewsCards';
 import AutoChatImage from './components/AutoChatImage';
 import MatchPoster from './components/MatchPoster';
-import AnalyticsDashboard from './components/AnalyticsDashboard';
 import DocumentaryVideo from './components/DocumentaryVideo';
 import { MatchVisualDemo } from './components/MatchVisualReport';
 import PlayerComparison from './components/PlayerComparison';
@@ -95,12 +94,6 @@ interface AttachedFile {
   url: string;
 }
 
-interface SuggestionCard {
-  question: string;
-  tag: string;
-  icon: string;
-}
-
 const STORAGE_KEY = 'aifball_chat_history_v12';
 const THEME_KEY = 'aifball_theme';
 type ThemePreference = 'system' | 'light' | 'dark';
@@ -110,55 +103,6 @@ const GREETING =
 
 const LEAGUES: Record<string, string> = Object.fromEntries(Object.entries(COMPETITIONS).map(([code, item]) => [code, item.ar]));
 const LEAGUES_EN: Record<string, string> = Object.fromEntries(Object.entries(COMPETITIONS).map(([code, item]) => [code, item.en]));
-
-const DISCOVERY_QUESTIONS: SuggestionCard[] = [
-  { question: 'عطني لاعب لعب في ٣ أندية فقط', tag: 'مسيرة لاعب', icon: 'pitch' },
-  { question: 'من لعب للهلال والاتحاد والشباب؟', tag: 'الكرة السعودية', icon: 'search' },
-  { question: 'عطني ٣ لاعبين لعبوا في ٥ أندية لكل لاعب', tag: 'تحدي الأسماء', icon: 'activity' },
-  { question: 'ركضت ٥ كم في ٢٥ دقيقة، كم البيس؟', tag: 'الجري', icon: 'activity' },
-  { question: 'كيف نقيس جودة صناعة الفرص باستخدام xG وxA والتمريرات التقدمية؟', tag: 'الإحصاء المتقدم', icon: 'chart' },
-  { question: 'كيف تبني الأندية استراتيجية انتقالات مستدامة فنيًا وماليًا؟', tag: 'الإدارة الرياضية', icon: 'briefcase' },
-  { question: 'كيف تطورت الأدوار التكتيكية للاعبي الوسط عبر تاريخ كرة القدم؟', tag: 'التاريخ الكروي', icon: 'history' },
-  { question: 'كيف نحلل البناء من الخلف أمام الضغط العالي؟', tag: 'التحليل التكتيكي', icon: 'network' },
-  { question: 'كيف تختلف نماذج ملكية الأندية والحوكمة الرياضية حول العالم؟', tag: 'حوكمة الأندية', icon: 'pitch' },
-  { question: 'كيف نقارن بين لاعبين في أدوار مختلفة باستخدام إحصائيات لكل 90 دقيقة؟', tag: 'مقارنة اللاعبين', icon: 'chart' },
-  { question: 'كيف تطورت المدارس التكتيكية في الكرة السعودية والخليجية؟', tag: 'الكرة العربية', icon: 'globe' },
-  { question: 'ما الفرق بين الاستحواذ الفعّال والاستحواذ السلبي؟', tag: 'تحليل الأداء', icon: 'chart' },
-  { question: 'كيف تُدار أكاديمية كرة قدم من الناحية الفنية والإدارية؟', tag: 'تطوير الأكاديميات', icon: 'cap' },
-  { question: 'كيف نقارن القيمة السوقية للاعب بقيمته الفنية؟', tag: 'اقتصاد كرة القدم', icon: 'chart' },
-  { question: 'كيف يؤثر تغيير الرسم التكتيكي أثناء المباراة على توزيع المساحات؟', tag: 'المرونة التكتيكية', icon: 'pitch' },
-  { question: 'كيف تصمم هيكلًا يجمع المدير الرياضي والمدرب والكشافين؟', tag: 'الهياكل الرياضية', icon: 'network' },
-  { question: 'ما المعايير الفنية لتقييم حراس المرمى الحديثة؟', tag: 'تحليل المراكز', icon: 'shield' },
-  { question: 'كيف نحلل الركلات الثابتة ونقيس تأثيرها على إنتاج الفرص؟', tag: 'الكرات الثابتة', icon: 'target' },
-  { question: 'كيف تبني الأندية نموذجًا لاتخاذ قرارات التعاقد بناءً على المخاطر؟', tag: 'صناعة القرار', icon: 'clipboard' },
-  { question: 'كيف يمكن استخدام الذكاء الاصطناعي لتطوير التدريب الرياضي؟', tag: 'التقنيات الرياضية', icon: 'network' },
-];
-
-const CARDS_PER_PAGE = 4;
-const DISCOVERY_INTERVAL = 15000;
-
-const englishDiscoveryQuestions: SuggestionCard[][] = [
-  [
-    { question: 'Name a player who played for exactly three clubs', tag: 'Player careers', icon: 'pitch' },
-    { question: 'Who played for Al Hilal, Al Ittihad and Al Shabab?', tag: 'Saudi football', icon: 'activity' },
-    { question: 'Name three players who played for five clubs each', tag: 'Football trivia', icon: 'activity' },
-    { question: 'I ran 5 km in 25 minutes. What is my pace?', tag: 'Running', icon: 'activity' },
-  ],
-  [
-    { question: 'How do teams create overloads in midfield?', tag: 'Tactics', icon: 'pitch' },
-    { question: 'How has the role of the full-back evolved?', tag: 'Football history', icon: 'pitch' },
-    { question: 'What should a scouting report include?', tag: 'Scouting', icon: 'activity' },
-    { question: 'What does expected goals tell us about a match?', tag: 'Analytics', icon: 'chart' },
-  ],
-];
-
-function getDiscoveryQuestions(page: number): SuggestionCard[] {
-  const start = (page * CARDS_PER_PAGE) % DISCOVERY_QUESTIONS.length;
-  return Array.from(
-    { length: CARDS_PER_PAGE },
-    (_, index) => DISCOVERY_QUESTIONS[(start + index) % DISCOVERY_QUESTIONS.length]
-  );
-}
 
 function detectLanguage(query?: string): Language {
   if (!query?.trim()) return 'ar';
@@ -958,6 +902,63 @@ function renderFormattedText(
   return elements;
 }
 
+const homeTopics = [
+  ['تحليل', 'وش يعني xG وكيف ينحسب؟', 'Analysis', 'How is xG calculated?'],
+  ['الكرة السعودية', 'من لعب للهلال والاتحاد والشباب؟', 'Saudi football', 'Who played for Hilal, Ittihad and Shabab?'],
+  ['تاريخ', 'وش قصة ديربي الرور؟', 'History', 'How did the Ruhr derby start?'],
+  ['تكتيك', 'كيف تكسر الضغط العالي؟', 'Tactics', 'How do you beat a high press?'],
+  ['أساطير', 'وش قصة بوبي تشارلتون؟', 'Legends', 'Who was Bobby Charlton?'],
+  ['إحصائيات', 'وش الفرق بين xG وxA؟', 'Stats', 'How do xG and xA differ?'],
+  ['تشكيلات', 'وش تشكيلة دورتموند عام ١٩٩٥؟', 'Squads', 'Dortmund’s squad in 1995?'],
+  ['فانتازي', 'كيف أختار كابتن الجولة؟', 'Fantasy', 'How do I pick a captain?'],
+] as const;
+
+function HomeQuestions({ language, dark, disabled, onAsk }: {
+  language: Language; dark: boolean; disabled: boolean; onAsk: (question: string) => void;
+}) {
+  const ar = language === 'ar';
+  const track = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(0);
+  const pages = Array.from({ length: Math.ceil(homeTopics.length / 2) }, (_, i) => i);
+
+  return (
+    <section dir={ar ? 'rtl' : 'ltr'} aria-label={ar ? 'أسئلة مقترحة' : 'Suggested questions'} className="mx-auto w-full max-w-lg pt-4">
+      <div ref={track}
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth motion-reduce:scroll-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={({ currentTarget: el }) => {
+          if (el.clientWidth) setPage(Math.min(pages.length - 1, Math.round(Math.abs(el.scrollLeft) / el.clientWidth)));
+        }}>
+        {pages.map(index => (
+          <div key={index} className="grid w-full shrink-0 snap-start snap-always grid-cols-2 gap-2.5 px-0.5">
+            {homeTopics.slice(index * 2, index * 2 + 2).map(([tag, question, enTag, enQuestion]) => (
+              <button type="button" key={tag} disabled={disabled} onClick={() => onAsk(ar ? question : enQuestion)}
+                className={`flex min-h-24 flex-col gap-1 rounded-2xl border p-3 text-start transition-colors focus-visible:-outline-offset-2 focus-visible:outline-emerald-500 ${dark ? 'border-emerald-300/20 bg-emerald-900/40 text-white hover:bg-emerald-900' : 'border-emerald-100 bg-emerald-50/60 text-emerald-950 hover:bg-emerald-100'}`}>
+                <span className={`flex w-full items-center justify-between text-xs font-bold ${dark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                  {ar ? tag : enTag}<span aria-hidden="true">{ar ? '↖' : '↗'}</span>
+                </span>
+                <span className="text-sm font-bold leading-6">{ar ? question : enQuestion}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className={`flex justify-center ${dark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+        {pages.map(index => (
+          <button type="button" key={index} aria-current={index === page ? 'true' : undefined}
+            aria-label={ar ? `مجموعة الأسئلة ${(index + 1).toLocaleString('ar-EG')}` : `Question group ${index + 1}`}
+            className="grid h-10 w-7 place-items-center"
+            onClick={() => {
+              const el = track.current;
+              if (el) el.scrollTo({ left: (ar ? -1 : 1) * index * el.clientWidth });
+            }}>
+            <span className={`h-1.5 rounded-full bg-current ${index === page ? 'w-5' : 'w-1.5 opacity-30'}`} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function FootPlayChat() {
   const { user, isLoaded: authLoaded } = useUser();
 
@@ -1003,8 +1004,6 @@ export default function FootPlayChat() {
     setLanguage(next);
     try { localStorage.setItem(appLanguageKey, next); } catch {}
   }
-  const [homeScreen, setHomeScreen] = useState<'home' | 'analytics'>('home');
-  const homeSwipe = useRef<{x:number;y:number} | null>(null);
 
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showFantasyChoices, setShowFantasyChoices] = useState(false);
@@ -1029,7 +1028,6 @@ export default function FootPlayChat() {
     return () => window.clearTimeout(timer);
   }, []);
   const [showStandings, setShowStandings] = useState(false);
-  const [discoveryPage, setDiscoveryPage] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const followTail = useRef(true);
@@ -1170,15 +1168,6 @@ export default function FootPlayChat() {
   }, [pollDurableJob, authLoaded, user?.id]);
 
 
-  const suggestionCards = language === 'ar' ? getDiscoveryQuestions(discoveryPage) : englishDiscoveryQuestions[discoveryPage % englishDiscoveryQuestions.length];
-
-  const exploreMore = useCallback(() => {
-    setDiscoveryPage((previous) =>
-      (previous + 1) %
-      Math.ceil(DISCOVERY_QUESTIONS.length / CARDS_PER_PAGE)
-    );
-  }, []);
-
   const requestDirectHighlight = async (match: {home:string;away:string;date:string;competition:string;display:string;status:'final'|'live'|'scheduled'}) => {
     if (loading) return;
     const id = currentSessionId || `${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
@@ -1242,13 +1231,6 @@ export default function FootPlayChat() {
   }, []);
 
   useEffect(() => {
-    if (messages.length > 0) return;
-
-    const interval = window.setInterval(exploreMore, DISCOVERY_INTERVAL);
-    return () => window.clearInterval(interval);
-  }, [messages.length, exploreMore]);
-
-  useEffect(() => {
     if (!loading) setReplyStage('start');
   }, [loading]);
 
@@ -1303,7 +1285,6 @@ export default function FootPlayChat() {
     setConversationId('');
     setCurrentSessionId('');
     setInput('');
-    setDiscoveryPage(0);
 
     setAttachedFiles((previous) => {
       previous.forEach((item) => URL.revokeObjectURL(item.url));
@@ -2232,127 +2213,56 @@ export default function FootPlayChat() {
       <main onScroll={event=>{
           const el=event.currentTarget;
           followTail.current=el.scrollHeight-el.scrollTop-el.clientHeight<72;
-        }} className={`flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
-        onTouchStart={e => { if (messages.length === 0 && !(e.target as Element).closest('[data-statistics-scroll]')) homeSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
-        onTouchEnd={e => {
-          const start = homeSwipe.current;
-          homeSwipe.current = null;
-          if (!start || messages.length !== 0) return;
-          const dx = e.changedTouches[0].clientX - start.x;
-          const dy = e.changedTouches[0].clientY - start.y;
-          if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.5) setHomeScreen(dx < 0 ? 'analytics' : 'home');
-        }}>
-        {messages.length === 0 && (
-          <nav aria-label={t('شاشات فوتبلاي', 'AiFBall screens')} className={`sticky top-0 z-20 mx-auto mb-5 flex w-full max-w-sm gap-1 rounded-2xl border p-1 shadow-lg backdrop-blur-lg ${isDarkMode ? "border-emerald-500/30 bg-emerald-950/60" : "border-emerald-800/25 bg-[#155c3e] shadow-emerald-950/10"}`}>
-            <button type="button" aria-current={homeScreen === 'home' ? 'page' : undefined} onClick={() => setHomeScreen('home')}
-              className={`flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition ${homeScreen === 'home' ? 'bg-emerald-600 text-white' : (isDarkMode ? 'text-gray-300 hover:bg-white/10' : 'text-white hover:bg-emerald-700/60')}`}>{t('الرئيسية', 'Home')}</button>
-            <button type="button" aria-current={homeScreen === 'analytics' ? 'page' : undefined} onClick={() => setHomeScreen('analytics')}
-              className={`flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition ${homeScreen === 'analytics' ? 'bg-emerald-600 text-white' : (isDarkMode ? 'text-gray-300 hover:bg-white/10' : 'text-white hover:bg-emerald-700/60')}`}><span className="inline-flex items-center justify-center gap-2">{t('مركز الاحصائيات', 'Statistics Center')} <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 16v-3m5 3V8m5 8v-5"/><path d="M6 19h12"/></svg></span></button>
-          </nav>
-        )}
-        {messages.length === 0 ? (homeScreen === 'home' ? (
-          <div className="flex-1 flex flex-col justify-center my-auto py-2" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
-            <div className="text-start space-y-3 mb-5 px-1">
-              <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold tracking-widest uppercase pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
-                <AppIcon name="pitch"/>
-                <span>HOME OF FOOTBALL</span>
-              </div>
+        }} className="flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 max-w-4xl w-full mx-auto flex flex-col relative z-10 custom-scrollbar">
+        {messages.length === 0 ? (
+          <div className="w-full shrink-0" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
+            <div className="self-start">
+              <div className="text-start space-y-1 mb-3 px-1">
+                <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                  <AppIcon name="pitch"/>
+                  <span>{t('بيت كرة القدم', 'HOME OF FOOTBALL')}</span>
+                </div>
 
-              <p
-                className={`text-sm sm:text-base leading-relaxed max-w-2xl ${
-                  isDarkMode ? 'text-gray-100' : 'text-gray-800'
-                }`}
-              >
-                <span dir="ltr">From Riyadh to The World</span>
-              </p>
-            </div>
-
-            <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="mb-6 grid grid-cols-4 gap-2">
-              {[
-                { title: t('إضافة التطبيق للرئيسية', 'Install app'), icon: 'plus', install: true },
-                { title: t('الأكاديمية التدريبية', 'Training academy'), icon: 'activity', href: '/academy' },
-                { title: 'FC 27', icon: 'pitch', href: 'https://www.futbin.com/' },
-                { title: t('ملخصات المباريات', 'Match highlights'), icon: 'pitch', highlights: true },
-              ].map(item => {
-                const style = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-emerald-300/35 p-2 text-center text-[10px] font-bold backdrop-blur-md transition focus-visible:outline focus-visible:outline-emerald-600 sm:text-sm' + (isDarkMode ? ' bg-emerald-900/45 backdrop-blur-xl text-white hover:bg-emerald-950/45' : ' bg-white/60 text-gray-900 hover:bg-emerald-950/50 backdrop-blur-xl');
-                const label = <>{item.href ? <svg aria-hidden="true" width="27" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}><path d="M7 7h10a4 4 0 0 1 4 3l1 5a2 2 0 0 1-3 2l-3-3H8l-3 3a2 2 0 0 1-3-2l1-5a4 4 0 0 1 4-3Z"/><path d="M7 9v4m-2-2h4m7-1h.01m3 2h.01"/></svg> : <AppIcon name={item.icon} size={23} className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}/>}<span>{item.title}</span></>;
-                return item.href ? <a key={item.title} href={item.href} className={style}>{label}</a> :
-                  <button key={item.title} type="button" className={style} onClick={() => { if (item.install) setShowInstallHelp(open => !open); else if (item.highlights) setShowHighlightsPicker(true);  }}>{label}</button>;
-              })}
-            </nav>
-            {showInstallHelp && (
-              <section className={`mb-4 rounded-xl border border-emerald-500/30 p-3 text-sm leading-7 ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl text-white' : 'bg-white text-gray-900'}`}>
-                <p>{t('آيفون: من سفاري اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.', 'iPhone: in Safari, tap Share, then Add to Home Screen.')}</p>
-                <p>{t('أندرويد: من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.', 'Android: open the browser menu and select Install app or Add to Home Screen.')}</p>
-                <button type="button" onClick={() => setShowInstallHelp(false)} className="underline">{t('إغلاق', 'Close')}</button>
-              </section>
-            )}
-
-
-
-            {/* بطاقات أسئلة الاستكشاف التفاعلية */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full">
-              {suggestionCards.map((card, index) => (
-                <button
-                  type="button"
-                  key={`${discoveryPage}-${index}`}
-                  disabled={loading}
-                  onClick={() => { void sendMessage(card.question); }}
-                  aria-label={`${card.tag}: ${card.question}`}
-                  className={`flex flex-col justify-between text-start p-3 sm:p-4 rounded-2xl border backdrop-blur-[6px] min-h-[112px] sm:min-h-[126px] transition-all duration-500 cursor-pointer hover:border-emerald-400/60 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-wait disabled:opacity-60 ${
-                    isDarkMode
-                      ? 'bg-emerald-950/45 backdrop-blur-xl border-emerald-500/40 text-white shadow-md'
-                      : 'bg-white/35 border-white/55 text-gray-950 shadow-sm'
+                <p
+                  className={`text-sm sm:text-base leading-relaxed max-w-2xl ${
+                    isDarkMode ? 'text-gray-100' : 'text-gray-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-lg sm:text-xl leading-none">
-                      <AppIcon name={card.icon} size={22}/>
-                    </span>
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-bold ${
-                        isDarkMode ? 'text-emerald-300/65' : 'text-emerald-800/65'
-                      }`}
-                    >
-                      {card.tag}
-                    </span>
-                  </div>
+                  {t('من الرياض إلى العالم', 'From Riyadh to the World')}
+                </p>
+              </div>
 
-                  <p className={`mt-3 text-[11px] sm:text-sm font-bold leading-[1.8] line-clamp-3 ${isDarkMode ? "text-white/65" : "text-gray-950/65"}`}>
-                    {card.question}
-                  </p>
-                </button>
-              ))}
+              <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="grid grid-cols-4 gap-2">
+                {[
+                  { title: t('إضافة التطبيق للرئيسية', 'Install app'), icon: 'plus', install: true },
+                  { title: t('الأكاديمية التدريبية', 'Training academy'), icon: 'activity', href: '/academy' },
+                  { title: 'FC 27', icon: 'pitch', href: 'https://www.futbin.com/' },
+                  { title: t('ملخصات المباريات', 'Match highlights'), icon: 'pitch', highlights: true },
+                ].map(item => {
+                  const style = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-emerald-300/35 p-2 text-center text-[10px] font-bold backdrop-blur-md transition focus-visible:outline focus-visible:outline-emerald-600 sm:text-sm' + (isDarkMode ? ' bg-emerald-900/45 backdrop-blur-xl text-white hover:bg-emerald-950/45' : ' bg-white/60 text-gray-900 hover:bg-emerald-950/50 backdrop-blur-xl');
+                  const label = <>{item.href ? <svg aria-hidden="true" width="27" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}><path d="M7 7h10a4 4 0 0 1 4 3l1 5a2 2 0 0 1-3 2l-3-3H8l-3 3a2 2 0 0 1-3-2l1-5a4 4 0 0 1 4-3Z"/><path d="M7 9v4m-2-2h4m7-1h.01m3 2h.01"/></svg> : <AppIcon name={item.icon} size={23} className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}/>}<span>{item.title}</span></>;
+                  return item.href ? <a key={item.title} href={item.href} className={style}>{label}</a> :
+                    <button key={item.title} type="button" className={style} onClick={() => { if (item.install) setShowInstallHelp(open => !open); else if (item.highlights) setShowHighlightsPicker(true);  }}>{label}</button>;
+                })}
+              </nav>
+              {showInstallHelp && (
+                <section className={`mb-4 rounded-xl border border-emerald-500/30 p-3 text-sm leading-7 ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl text-white' : 'bg-white text-gray-900'}`}>
+                  <p>{t('آيفون: من سفاري اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.', 'iPhone: in Safari, tap Share, then Add to Home Screen.')}</p>
+                  <p>{t('أندرويد: من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.', 'Android: open the browser menu and select Install app or Add to Home Screen.')}</p>
+                  <button type="button" onClick={() => setShowInstallHelp(false)} className="underline">{t('إغلاق', 'Close')}</button>
+                </section>
+              )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 mt-4 px-1">
-              <span
-                className={`text-[10px] sm:text-xs ${
-                  isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                }`}
-              >
-                {t('استكشف مجالات المعرفة الرياضية', 'Explore football topics')}
-              </span>
-
-              <button
-                type="button"
-                onClick={exploreMore}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition ${
-                  isDarkMode
-                    ? 'bg-emerald-900/45 backdrop-blur-xl border-emerald-400 text-white hover:bg-emerald-950/60'
-                    : 'bg-white/65 border-emerald-700/20 text-emerald-800 hover:bg-emerald-950/50 backdrop-blur-xl'
-                }`}
-              >
-                <AppIcon name="refresh" size={16}/>
-                <span>{t('استكشف المزيد', 'Explore more')}</span>
-              </button>
+            <div className="mt-5 sm:mt-6 w-full space-y-1 text-center">
+              <p className={isDarkMode ? 'text-emerald-300 font-bold text-lg sm:text-xl' : 'text-emerald-700 font-bold text-lg sm:text-xl'}>{t('الله حيه', 'Welcome!')} <span aria-hidden='true'>⚽</span></p>
+              <h2 className={`text-[clamp(0.875rem,4vw,1.125rem)] font-bold leading-relaxed sm:text-xl ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
+                {t('ماذا تريد ان تعرف عن كرة القدم والرياضه ؟', 'What would you like to know about football and sports?')}
+              </h2>
             </div>
+            <HomeQuestions key={language} language={language} dark={isDarkMode} disabled={loading} onAsk={question => { void sendMessage(question); }} />
           </div>
         ) : (
-          <div className="min-w-0 w-full flex-1">
-            <AnalyticsDashboard isDark={isDarkMode} />
-          </div>
-        )) : (
           <div className={`ask-thread ${isDarkMode ? 'night' : ''}`}>
             <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) => {
