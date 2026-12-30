@@ -1006,7 +1006,6 @@ export default function FootPlayChat() {
   }
 
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [showFantasyChoices, setShowFantasyChoices] = useState(false);
   const [showHighlightsPicker, setShowHighlightsPicker] = useState(false);
   // Render the logo in the initial HTML, before client JavaScript is ready.
   const [intro, setIntro] = useState(true);
@@ -2026,19 +2025,10 @@ export default function FootPlayChat() {
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
               <AppIcon name="activity" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('مركز الانتقالات', 'Transfer center')}</span>
             </button>
-            <button type="button" onClick={() => setShowFantasyChoices(open => !open)} aria-expanded={showFantasyChoices}
+            <button type="button" onClick={() => { setSidebarOpen(false); window.location.assign("/fantasy"); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
               <AppIcon name="chart" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('الفانتازي', 'Fantasy')}</span>
             </button>
-            {showFantasyChoices && (
-              <div className="grid grid-cols-1 gap-1.5 px-3 pb-2">
-                {[
-                  { title: t('فانتازي روشن', 'Saudi Pro League fantasy'), query: 'أريد فانتازي دوري روشن السعودي: اعرض نصائح الجولة القادمة واللاعبين المقترحين مع رابط اللعبة الرسمي.' },
-                  { title: t('فانتازي البريميرليغ', 'Premier League fantasy'), query: 'أريد فانتازي الدوري الإنجليزي الممتاز: اعرض نصائح الجولة القادمة واللاعبين المقترحين مع رابط اللعبة الرسمي.' },
-                ].map(choice => <button key={choice.title} type="button" onClick={() => { setSidebarOpen(false); setShowFantasyChoices(false); void sendMessage(choice.query); }}
-                  className="rounded-lg border border-emerald-400/25 px-3 py-2 text-start text-xs font-bold text-white hover:bg-emerald-700/40">{choice.title}</button>)}
-              </div>
-            )}
             <button type="button" onClick={() => { setSidebarOpen(false); void sendMessage('اعرض مكتبة التمارين'); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-start text-xs font-bold transition ${isDarkMode ? 'text-gray-200 hover:bg-white/5' : 'text-white hover:bg-emerald-700/50'}`}>
               <AppIcon name="activity" size={19} className={isDarkMode ? "text-emerald-500" : "text-white"}/><span>{t('التمارين', 'Training')}</span>
