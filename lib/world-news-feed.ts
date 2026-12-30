@@ -71,8 +71,19 @@ export function parseNews(xml:string, source:Source, now:number):Story[] {
     const summary=normalizeNews(field('description').slice(0,440));
     const topics=classify(context,summary,source);
     if(!topics)continue;
-    const image=field('main_image')||plain(xmlItem.match(/<img\b[^>]*?\ssrc=["']([^"']+)["']/i)?.[1]||'');
-    const photo=safeNewsUrl(image,publisher.images);
+    // Only inspect media attached to this item, never a generic channel logo.
+    let photo=safeNewsUrl(field('main_image'),publisher.images);
+    if(!photo && publisher.images.length){
+      for(const [tag] of xmlItem.matchAll(/<(?:media:content|media:thumbnail|enclosure|img)\b[^>]*>/gi)){
+        if(/\s(?:width|height)=["'](?:0|1)["']/i.test(tag))continue;
+        const candidate=plain(tag.match(/\s(?:url|src|data-src)\s*=\s*["']([^"']+)["']/i)?.[1]||'');
+        if(/^<(?:media:content|enclosure)\b/i.test(tag) &&
+          !/\s(?:type=["']image\/|medium=["']image["'])/i.test(tag) &&
+          !/\.(?:jpe?g|webp|png|avif)(?:[?#]|$)/i.test(candidate))continue;
+        photo=safeNewsUrl(candidate,publisher.images);
+        if(photo)break;
+      }
+    }
     items.push({id:url,url,text,author,publishedAt:new Date(date).toISOString(),images:photo?[photo]:[],topics,classification:'unverified_report'});
   }
   return items;

@@ -19,6 +19,7 @@ function age(iso:string,now:number) {
 }
 
 const paths={
+  prev:'m9 5 7 7-7 7', next:'m15 5-7 7 7 7',pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',
   back:'M4 12h16m-7-7 7 7-7 7',
   refresh:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   search:'M16.5 16.5 21 21 M18.5 10.5a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
@@ -31,7 +32,7 @@ function Icon({name,fill=false}:{name:keyof typeof paths;fill?:boolean}) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill={fill?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
 }
 
-function StoryCard({story,lead,saved,toggle,now}:{story:Story;lead:boolean;saved:boolean;toggle:()=>void;now:number}) {
+function StoryCard({story,lead,saved,toggle,now,onFailure}:{onFailure?:()=>void;story:Story;lead:boolean;saved:boolean;toggle:()=>void;now:number}) {
   const [failed,setFailed]=useState('');
   const src=story.images[0];
   const photo=!!src && failed!==src;
@@ -40,7 +41,7 @@ function StoryCard({story,lead,saved,toggle,now}:{story:Story;lead:boolean;saved
   return <article className={lead?styles.lead:styles.item}>
     <a href={story.url} target="_blank" rel="noopener noreferrer" className={styles.article} aria-label={story.text+'، قراءة الخبر لدى '+story.author}>
       {(photo||!lead) && <div className={styles.thumb}>
-        {photo?<img src={src} alt="" loading={lead?'eager':'lazy'} referrerPolicy="no-referrer" decoding="async" onError={()=>setFailed(src)} />:<Icon name="news"/>}
+        {photo?<img src={src} alt="" loading={lead?'eager':'lazy'} referrerPolicy="no-referrer" decoding="async" onError={()=>{setFailed(src);onFailure?.();}} />:<Icon name="news"/>}
       </div>}
       <div className={styles.copy}>
         <div className={styles.meta}>
@@ -54,6 +55,93 @@ function StoryCard({story,lead,saved,toggle,now}:{story:Story;lead:boolean;saved
       <Icon name="saved" fill={saved}/>
     </button>
   </article>;
+}
+
+function Highlights({stories,render,exclude}:{stories:Story[];render:(s:Story,lead:boolean,onFailure:()=>void)=>React.ReactNode;exclude:(url:string)=>void}) {
+  const [selected,select]=useState('');
+  const [paused,pause]=useState(false);
+  const [reduced,reduce]=useState(false);
+  const [hover,hovering]=useState(false);
+  const [held,hold]=useState(false);
+  const [inactive,hide]=useState(false);
+  const [offscreen,outside]=useState(false);
+  const [direction,turn]=useState(1);
+  const root=useRef<HTMLDivElement>(null);
+  const start=useRef<{x:number;y:number;id:number}|null>(null);
+  const swiped=useRef(false);
+  const count=stories.length;
+  const index=Math.max(0,stories.findIndex(s=>s.id===selected));
+  const next=stories[(index+1)%count].id;
+  const running=count>1&&!paused&&!reduced&&!hover&&!held&&!inactive&&!offscreen;
+  useEffect(()=>{
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync=()=>{reduce(motion.matches);hide(document.hidden);};
+    sync();
+    motion.addEventListener('change',sync);
+    document.addEventListener('visibilitychange',sync);
+    const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(([entry])=>outside(entry.intersectionRatio<.35),{threshold:.35});
+    if(root.current)observer?.observe(root.current);
+    return ()=>{observer?.disconnect();motion.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync);};
+  },[]);
+  useEffect(()=>{
+    if(!running)return;
+    const timer=setTimeout(()=>{turn(1);select(next);},6500);
+    return ()=>clearTimeout(timer);
+  },[running,next]);
+  function move(step:number){
+    turn(Math.sign(step));
+    select(stories[(index+step+count)%count].id);
+  }
+  return <div ref={root} className={styles.reel} role="region" aria-label="أبرز الأخبار بالصور"
+    data-direction={direction} data-running={running}
+    onMouseEnter={()=>{if(matchMedia('(hover:hover)').matches)hovering(true);}}
+    onMouseLeave={()=>hovering(false)}
+    onFocus={e=>{if(e.target.matches(':focus-visible'))pause(true);}}
+    onKeyDown={e=>{
+      if(count<2 || !['ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();
+      move(e.key==='ArrowLeft'?1:-1);
+    }}>
+    <div className={styles.stack} aria-live={running?'off':'polite'}
+      onPointerDown={e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        swiped.current=false;
+        if(count<2||(e.target as HTMLElement).closest('button'))return;
+        start.current={x:e.clientX,y:e.clientY,id:e.pointerId};hold(true);
+      }}
+      onPointerMove={e=>{
+        const p=start.current;
+        if(!p||p.id!==e.pointerId)return;
+        const x=e.clientX-p.x;
+        if(Math.abs(x)>10 && Math.abs(x)>Math.abs(e.clientY-p.y)){
+          swiped.current=true;e.currentTarget.setPointerCapture(e.pointerId);
+        }
+      }}
+      onPointerCancel={()=>{start.current=null;hold(false);}}
+      onPointerLeave={()=>{if(!swiped.current){start.current=null;hold(false);}}}
+      onPointerUp={e=>{
+        const p=start.current;
+        start.current=null;hold(false);
+        if(!p||p.id!==e.pointerId)return;
+        const x=e.clientX-p.x;
+        if(Math.abs(x)>32&&Math.abs(x)>Math.abs(e.clientY-p.y)){
+          swiped.current=true;move(x>0?1:-1);
+        }
+      }}
+      onClickCapture={e=>{if(swiped.current&&e.detail){e.preventDefault();e.stopPropagation();swiped.current=false;}}}
+      onDragStart={e=>e.preventDefault()}>
+      {stories.map((story,i)=><div key={story.id} className={styles.slide} aria-hidden={i!==index}>
+        {render(story,true,()=>exclude(story.images[0]))}
+      </div>)}
+    </div>
+    {count>1 && <div className={styles.controls}>
+      <button type="button" aria-label="الخبر السابق" onClick={()=>move(-1)}><Icon name="prev"/></button>
+      <div className={styles.steps}>{stories.map((s,i)=><button type="button" key={s.id}
+        aria-label={'الخبر '+digits(i+1)+' من '+digits(count)} aria-current={i===index} onClick={()=>{if(i!==index)move(i-index);}}><span/></button>)}</div>
+      <button type="button" aria-label="الخبر التالي" onClick={()=>move(1)}><Icon name="next"/></button>
+      {!reduced&&<button type="button" aria-label={paused?'تشغيل العرض التلقائي':'إيقاف العرض التلقائي'} onClick={()=>pause(!paused)}><Icon name={paused?'play':'pause'} fill={paused}/></button>}
+    </div>}
+  </div>;
 }
 
 type Feed = { status:string; posts:Story[]; updatedAt:string };
@@ -92,7 +180,7 @@ export default function WorldNewsPage() {
         if(!Array.isArray(data.posts)||data.status==='upstream_unavailable'||
            !Number.isFinite(Date.parse(data.updatedAt)))throw new Error();
         if(active){
-          setFeed(data);
+          setFeed(data);setBroken([]);
           setFailed(false);
           setNow(Date.now());
         }
@@ -106,9 +194,19 @@ export default function WorldNewsPage() {
     const list=savedOnly?saved:(feed?.posts||[]).filter(p=>isRecent(p.publishedAt,now));
     return list.filter(p=>newsMatches(p,query,section));
   },[feed,savedOnly,saved,query,section,now]);
-  // Keep the timeline chronological. Feature a photo from the most recent six hours, never a stale lead.
-  const feature=!savedOnly&&!query.trim()?visible.find(s=>s.images.length && now-Date.parse(s.publishedAt)<=6*3600000):undefined;
-  const rows=visible.filter(s=>s!==feature);
+  const [broken,setBroken]=useState<string[]>([]);
+  const pictures=new Set(broken);
+  const highlights:Story[]=[];
+  if(!savedOnly&&!query.trim()){
+    for(const story of visible){
+      const src=story.images[0];
+      if(!src||pictures.has(src)||story.text.length>110)continue;
+      pictures.add(src);
+      highlights.push(story);
+      if(highlights.length===5)break;
+    }
+  }
+  const rows=visible.filter(s=>!highlights.includes(s));
   const filtered=!!query.trim()||section!=='الكل';
   const reset=()=>{setQuery('');setSection('الكل');setCount(pageSize);};
   const refreshFeed=()=>setRefresh(x=>x+1);
@@ -119,8 +217,8 @@ export default function WorldNewsPage() {
     setSaved(next);
     try{localStorage.setItem(savedKey,JSON.stringify(next));setStorageError(false);}catch{setStorageError(true);}
   }
-  function storyCard(s:Story,lead=false) {
-    return <StoryCard key={s.id} story={s} lead={lead} saved={saved.some(p=>p.id===s.id)} toggle={()=>toggle(s)} now={now}/>;
+  function storyCard(s:Story,lead=false,onFailure?:()=>void) {
+    return <StoryCard onFailure={onFailure} key={s.id} story={s} lead={lead} saved={saved.some(p=>p.id===s.id)} toggle={()=>toggle(s)} now={now}/>;
   }
 
   return <main className={styles.page} lang="ar" dir="rtl">
@@ -157,13 +255,14 @@ export default function WorldNewsPage() {
           {filtered?<button type="button" onClick={reset}>عرض الكل</button>:savedOnly?<button type="button" onClick={()=>setSavedOnly(false)}>تصفّح الأخبار</button>:<button type="button" onClick={refreshFeed} disabled={loading}>تحديث الأخبار</button>}
         </div> :
         <section aria-label={savedOnly?'الأخبار المحفوظة':'أخبار آخر ٢٤ ساعة'} aria-busy={loading}>
-          {feature && storyCard(feature,true)}
+          {highlights.length>0 && <Highlights key={section} stories={highlights} render={storyCard}
+            exclude={src=>setBroken(items=>items.includes(src)?items:[...items,src])}/>}
           {rows.length>0 && <>
             <div className={styles.line}>
               <h2>{query.trim()?'نتائج البحث':savedOnly?'قائمة القراءة':'آخر الأخبار'}</h2>
               <span aria-live="polite">{query.trim()||savedOnly?digits(rows.length)+' خبر':'آخر ٢٤ ساعة'}</span>
             </div>
-            <div className={styles.list}>{rows.slice(0,count).map(s=>storyCard(s))}</div>
+            <div key={section} className={styles.list}>{rows.slice(0,count).map(s=>storyCard(s))}</div>
             {rows.length>count && <button type="button" className={styles.more} onClick={()=>setCount(c=>c+pageSize)}>عرض المزيد</button>}
           </>}
           <footer>العناوين من ناشريها، وفتح الخبر ينقلك إلى المصدر. أخبار الانتقالات قد لا تكون مؤكدة رسميًا.</footer>

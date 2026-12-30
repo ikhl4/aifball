@@ -81,3 +81,14 @@ test('world route retains good sources on failure, reports total outage and reje
   const bad=await (await get('world')).json();
   assert.equal(bad.status,'upstream_unavailable');assert.equal(bad.posts.length,0);
 });
+
+test('story photos from media RSS, enclosures and lazy images use the publisher allowlist',()=>{
+  const src='https://arriyadiyah.com/media/action.webp';
+  for(const extra of [
+    '<media:thumbnail url="'+src+'"/>',
+    '<media:content medium="image" url="'+src+'"/>',
+    '<enclosure url="'+src+'" type="image/webp"/>',
+    '<img width="1" src="https://arriyadiyah.com/pixel"><img data-src="'+src+'">'
+  ])assert.equal(parse([story({img:'https://example.org/ad',extra})])[0].images[0],src);
+  assert.equal(parse([story({img:'',extra:'<enclosure type="video/mp4" url="https://arriyadiyah.com/media/a.mp4"/>'})])[0].images.length,0);
+});
