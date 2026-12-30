@@ -19,6 +19,17 @@ const aliases = new Map(Object.entries({
   'Mahzari':'محمد محزري','M. Al Shamat':'محمد أبو الشامات','Carrasco':'كاراسكو','Neves':'نيفيز','Toney':'توني',
 }));
 
+function portrait(game:Game, p:Row):string|null {
+  if(game==='esp'){
+    const url=label(p.image).split('?')[0];
+    return /^https:\/\/assets-fantasy\.llt-services\.com\/players\/[\w/-]+\.png$/.test(url)?url:null;
+  }
+  const code=String(p.code);
+  if(!/^[1-9]\d{0,9}$/.test(code)||p.has_temporary_code===true)return null;
+  return game==='ksa'?`https://storage.googleapis.com/spl-ism-prd-01-assets/p${code}.png`:
+    `https://resources.premierleague.com/premierleague25/photos/players/110x140/${code}.png`;
+}
+
 export function board(league:Game, data:Row, now=Date.now()):Board {
   const sp = league==='esp';
   const clubs = new Map(rows(data.teams).map(t=>[String(t.id),arabicName(arabic(label(t.name)))]));
@@ -48,7 +59,7 @@ export function board(league:Game, data:Row, now=Date.now()):Board {
     const full=[label(p.first_name),label(p.second_name)].filter(Boolean).join(' ');
     const translated=footballNameInArabic(full)||aliases.get(name)||name;
     players.push({
-      id:String(p.id),name:arabicName(translated),original:full.toLowerCase().includes(name.toLowerCase()) ? full : [name,full].filter(Boolean).join(' · '),team:clubs.get(String(sp?p.teamId:p.team))||'',pos,status,total,
+      id:String(p.id),photo:portrait(league,p),name:arabicName(translated),original:full.toLowerCase().includes(name.toLowerCase()) ? full : [name,full].filter(Boolean).join(' · '),team:clubs.get(String(sp?p.teamId:p.team))||'',pos,status,total,
       round:week===null?null:num(sp?scores.find(w=>Number(w.weekNumber)===week)?.points:p.event_points),
       form:sp ? recent.length ? Math.round(recent.reduce((sum,w)=>sum+Number(w.points),0)*10/Math.min(3,week||3))/10:null : num(p.form),
       news:arabicNews(news),date:label(p.news_added),chance,yellow:num(p.yellow_cards),red:num(p.red_cards),minutes:num(p.minutes),

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { lineup, shapes, games, positions, states, suggestions, type Board, type Game, type Player } from '../../lib/fantasy';
 import type { Story } from '../../lib/football-news';
@@ -17,6 +18,14 @@ const colors:Record<string,string>={
   'مانشستر سيتي':'#86d5ff','مانشستر يونايتد':'#ff5757','ليفربول':'#ff4157','أرسنال':'#ff5252','تشيلسي':'#437eff','نيوكاسل يونايتد':'#ffffff',
   'برشلونة':'#708aff','ريال مدريد':'#ffffff','أتلتيكو مدريد':'#ff5b65','فياريال':'#ffed58',
 };
+function Portrait({player}:{player:Player}){
+  const [failed,setFailed]=useState('');
+  const src=player.photo;
+  if(!src||failed===src)return <Shirt player={player}/>;
+  return <Image key={src} className={s.photo} alt="" src={src} width={48} height={48}
+    onError={()=>setFailed(src)} />;
+}
+
 function Shirt({player}:{player:Player}){
   const color=player.pos===1?'#d1fa74':colors[player.team]||['#a3ecff','#ffd0a3','#f3e8ff','#80eccd'][player.pos-1];
   const stripe=player.team==='برشلونة'?'#a60b44':player.team==='النصر'?'#2464d6':'#082931';
@@ -58,13 +67,13 @@ function Squad({data,watch,toggle}:{data:Board;watch:string[];toggle:(id:string)
       </svg>
       {team.lines.map((line,i)=><div className={s.line} key={i}>
         {line.map(p=><button key={p.id} aria-pressed={p.id===selected.id} aria-label={p.name+'، '+p.team} onClick={()=>setActive(p.id)}>
-          <Shirt player={p}/>{team.star===p&&<em aria-hidden="true">★</em>}
+          <Portrait player={p}/>{team.star===p&&<em aria-hidden="true">★</em>}
           <span>{p.name}</span><b>{number(future?p.form:p.round)}</b>
         </button>)}
       </div>)}
     </div>
     <div className={s.focus}>
-      <Shirt player={selected}/>
+      <Portrait player={selected}/>
       <div><strong>{selected.name}</strong><small>{selected.team} · {positions[selected.pos]} · {states[selected.status]}</small></div>
       <strong>{number(future?selected.form:selected.round)}<small>{future?'المستوى':'نقطة'}</small></strong>
       <button className={s.star} aria-label={'متابعة '+selected.name} aria-pressed={watch.includes(selected.id)} onClick={()=>toggle(selected.id)}>{watch.includes(selected.id)?'★':'☆'}</button>
@@ -196,7 +205,7 @@ function League({game}:{game:Game}){
         return <article key={p.id}>
           <div className={s.row}>
             <button className={s.player} aria-expanded={open} onClick={()=>setExpanded(open?'':p.id)}>
-              <span className={s.rank}>{number(i+1)}</span><Shirt player={p}/>
+              <span className={s.rank}>{number(i+1)}</span><Portrait player={p}/>
               <span className={s.name}><strong><bdi>{p.name}</bdi></strong><small>{p.team} · {positions[p.pos]}</small></span>
               <span className={s.score}>{tab===0?number(p.form):number(tab===1?metric(p):p.total)}<small>{tab===0?'المستوى':'نقطة'}</small></span>
               {p.status!=='ok'&&<span className={s.flag} data-risk={p.status}>{states[p.status]}</span>}

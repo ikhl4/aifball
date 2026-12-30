@@ -7,7 +7,7 @@ export type Game = keyof typeof games;
 export const states = { ok:'متاح', injured:'مصاب', doubtful:'مشاركته محل شك', suspended:'موقوف', out:'غير متاح', unknown:'غير محدد' };
 export const positions = ['كل المراكز','حارس','دفاع','وسط','هجوم'];
 export type Player = {
-  id:string; name:string; original:string; team:string; pos:number; status:keyof typeof states;
+  id:string; photo:string|null; name:string; original:string; team:string; pos:number; status:keyof typeof states;
   total:number; round:number|null; form:number|null; news:string; date:string;
   chance:number|null; yellow:number|null; red:number|null; minutes:number|null;
   eligible:boolean;

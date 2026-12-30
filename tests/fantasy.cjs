@@ -54,3 +54,12 @@ test('Round XI maximizes real points without doubling and filters future risks o
   assert.equal(lineup(players.filter(p=>p.pos!==1),false),null);
   assert.equal(lineup(players.map(p=>({...p,round:null})),false),null);
 });
+test('Official portraits use provider IDs and ignore untrusted or temporary paths',()=>{
+  const photo=(game,override)=>board(game,{elements:[{...p,nickname:'Player',positionId:2,points:9,code:123,...override}]}).players[0].photo;
+  assert.match(photo('ksa'),/spl-ism-prd-01-assets\/p123\.png$/);
+  assert.match(photo('eng'),/110x140\/123\.png$/);
+  assert.equal(photo('eng',{has_temporary_code:true}),null);
+  assert.equal(photo('esp',{image:'https://example.com/image.png'}),null);
+  const image='https://assets-fantasy.llt-services.com/players/t174/p68/256x256/p68_t174_1_001_000.png';
+  assert.equal(photo('esp',{image}),image);
+});
