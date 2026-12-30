@@ -4,6 +4,7 @@
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
+import { liveStatsTeams } from '../lib/live-stats-intent';
 import { pollVisibleChatJob } from '../lib/visible-chat-job';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
@@ -75,6 +76,7 @@ interface Message {
   clubQuery?: string;
   askTopic?: string;
   imageUrls?: string[];
+  requestFailed?: boolean;
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
   highlightFixture?: SummaryFixture;
@@ -1400,7 +1402,7 @@ export default function FootPlayChat() {
     if (sessionId) saveSession(sessionId, conversationId, stopped);
   };
 
-  const sendMessage = async (textToSend?: string) => {
+  const sendMessage = async (textToSend?: string, retryLast = false) => {
     const query = (textToSend ?? input).trim();
 
     if ((!query && attachedFiles.length === 0) || loading) return;
@@ -1431,9 +1433,10 @@ export default function FootPlayChat() {
     const priorTopic = previousText && (statisticalTurn(query) && /^<aifball-standings /.test(previousText) || !/<aifball-(?!player)|انقطع الاتصال|توقف الاتصال|تعذّر الاتصال|connection ended|failed to connect/i.test(previousText))
       ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
+    const liveStats = !files.length && !!liveStatsTeams(query);
     const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     followTail.current = true;
-    const base = [...messages, userMsg];
+    const base = retryLast && previousAnswer?.role === "assistant" && messages.at(-2)?.content === query ? messages.slice(0,-1) : [...messages, userMsg];
 
     setInput('');
     setAttachedFiles([]);
@@ -1449,7 +1452,7 @@ export default function FootPlayChat() {
       ? careerFollowup(query, previousAnswer.userQuery || '', previousText) : undefined;
     // Reviewed finals, definitions and their bounded follow-ups need no network round trip.
     // Never substitute a static answer for an attachment, match or analysis.
-    if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
+    if (!liveStats && !fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = responseLanguage;
       const calculation = mathTurn(query, priorTopic, previousText, locale);
       const content = instantMath(query, locale) ?? calculation?.answer
@@ -1461,7 +1464,7 @@ export default function FootPlayChat() {
         return;
       }
     }
-    const clubChat = !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
+    const clubChat = !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
     const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
     const world = clubChat ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
@@ -1469,7 +1472,7 @@ export default function FootPlayChat() {
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
     const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
-    const scopedQuestion = fixture ? statsQuestion(fixture)
+    const scopedQuestion = liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
@@ -1513,7 +1516,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const standingsRequest = !era && !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
+    const standingsRequest = !liveStats && !era && !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
     if (standingsRequest) {
       const seasonAttribute = standingsRequest.season ? ` season="${standingsRequest.season}"` : '';
       const content = `<aifball-standings league="${standingsRequest.league}"${seasonAttribute} lang="${responseLanguage}" />`;
@@ -1523,7 +1526,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const tacticalRequest = !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
+    const tacticalRequest = !liveStats && !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
     if (tacticalRequest) {
       const content = `<aifball-tactics lesson="${tacticalRequest}" />`;
       const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
@@ -1534,7 +1537,7 @@ export default function FootPlayChat() {
 
     const topic = !era && scopedQuestion === query && !analysisModeForQuery(query,previousText)
       ? followupTopic(query,priorTopic) : undefined;
-    const lookupSeed = (topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const lookupSeed = (liveStats || topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
       { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
@@ -1635,7 +1638,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!liveStats && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -1760,11 +1763,12 @@ export default function FootPlayChat() {
       }
     } catch (error) {
       if (controller.signal.aborted && activeRequest.current !== controller) return;
+      latest = latest.map((m,i)=>i===latest.length-1 ? {...m,requestFailed:true} : m);
       const aborted = controller.signal.aborted;
 
       const message = aborted
-        ? t('توقف الاتصال قبل اكتمال البحث. يمكنك إعادة إرسال السؤال.', 'The connection ended before the reply finished. You can send the question again.')
-        : t('تعذر إكمال الاتصال. تحقق من الإنترنت، ثم اضغط إعادة المحاولة.', 'Could not connect. Check your internet connection and try again.');
+        ? t('انتهت مهلة البحث قبل اكتمال الرد.', 'The connection ended before the reply finished. You can send the question again.')
+        : t('تعذّر إكمال الرد الآن.', 'Could not finish this reply.');
 
       update(
         answer
@@ -2262,6 +2266,7 @@ export default function FootPlayChat() {
             <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) => {
               const live = loading && index === messages.length - 1 && msg.role === 'assistant';
+              const failed = msg.requestFailed || /^(?:تعذر إكمال الاتصال|تعذّر جلب إحصائيات المباراة المباشرة|لم أتمكن من تأكيد مباراة جارية|تعذر جلب بيانات مؤكدة من المصدر لهذه المباراة|تعذّر جلب بيانات مؤكدة|تعذر إكمال البحث|لم يصل رد من المساعد|Could not connect)/.test(msg.content);
               const body = msg.role === 'user' ? msg.content :
                 live && msg.content==='جاري البحث…' ? '' : visibleAnswer(msg.content,msg.userQuery,live);
               return live || body.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
@@ -2321,6 +2326,12 @@ export default function FootPlayChat() {
                             )}
                         </div>
 
+                        {!loading && index===messages.length-1 && failed && msg.userQuery && !messages[index-1]?.imageUrls?.length && (
+                          <button type="button" disabled={!!attachedFiles.length} onClick={()=>void sendMessage(msg.userQuery,true)}
+                            className="mt-3 inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 px-4 py-2 text-sm font-bold">
+                            <AppIcon name="refresh"/>{t('إعادة المحاولة','Try again')}
+                          </button>
+                        )}
                         {/* أدوات الرسالة */}
                         {!(loading && index === messages.length - 1) && <div
                           className="ask-actions"
@@ -2436,7 +2447,7 @@ export default function FootPlayChat() {
                             <AppIcon name="dislike"/>
                           </button>
                         </div>}
-                        {!loading && index === messages.length - 1 && msg.content.trim() && (
+                        {!loading && !failed && index === messages.length - 1 && msg.content.trim() && (
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')}>
                             <div className="ask-options">
                               {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [

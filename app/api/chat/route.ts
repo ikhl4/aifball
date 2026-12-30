@@ -28,6 +28,8 @@ import { buildSingleMatchHighlights } from '../../../lib/single-match-highlights
 import { historyMode, FOOTBALL_HISTORY_RULES, DOCUMENTARY_REQUEST_RULES, presentHistoryAnswer } from '../../../lib/football-history';
 import { summaryFixture, statsQuestion } from '../../../lib/match-followup';
 import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } from '../../../lib/dated-match-report';
+import { liveStatsTeams } from '../../../lib/live-stats-intent';
+import { liveStatsAnswer } from '../../../lib/live-stats';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
 import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
@@ -283,6 +285,15 @@ export async function POST(req: Request) {
     const locale=answerLocale(rawQuestion,body.language);
     const english = locale!=='ar';
     const plainRequest=!body.files?.length && !body.analysis_mode && !body.has_match_context && !body.summary_fixture;
+    const liveTeams = !body.files?.length && !body.summary_fixture && liveStatsTeams(rawQuestion);
+    if (liveTeams) {
+      const answer = await liveStatsAnswer(liveTeams, req.signal);
+      const conversation_id = typeof body.conversation_id === 'string' ? body.conversation_id : '';
+      const events = [{ event:'message', answer, conversation_id }, { event:'message_end', conversation_id }];
+      return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''), {
+        headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','X-AiFBall-Presentation':'live-stats'},
+      });
+    }
     const clubChat = plainRequest && !english && !sportContext(rawQuestion);
     const previousClub = typeof body.prior_question==='string' ? body.prior_question : '';
     const world = clubChat ? worldTurn(rawQuestion, previousClub) : undefined;
