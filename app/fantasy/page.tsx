@@ -35,7 +35,7 @@ function Squad({data,watch,toggle}:{data:Board;watch:string[];toggle:(id:string)
   const [active,setActive]=useState('');
   const team=lineup(data.players,future,shape);
   const selected=team?.lines.flat().find(p=>p.id===active)??team?.star;
-  const digit=(x:string)=>x.replace(/\d/g,n=>number(+n));
+  const digit=(x:string)=>x.split('-').map(n=>number(Number(n))).join('\u200e-\u200e');
   return <section className={s.squad}>
     <nav aria-label="نوع التشكيلة">
       <button aria-pressed={!future} onClick={()=>{setFuture(false);setActive('')}}>نجوم الجولة {number(data.week)}</button>
