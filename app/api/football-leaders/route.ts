@@ -53,9 +53,9 @@ function normalize(list: unknown[], stat: string): Leader[] {
   }
   return output.sort((a,b) => b.value - a.value).slice(0,20);
 }
-async function fotmobLeaders(league: string, kind: 'goals'|'assists', season: number): Promise<Leader[]> {
+async function fotmobLeaders(league: string, kind: 'goals'|'assists', season: number): Promise<Leader[] | undefined> {
   const id = fotmobIds[league];
-  if (!id) return [];
+  if (!id) return;
   const stat = kind === 'goals' ? 'goals' : 'goal_assist';
   const seasonLabel = league === 'usa.1' ? String(season) : season + '/' + (season+1);
   // Resolve FotMob's internal numeric season ID instead of guessing it.
@@ -68,18 +68,22 @@ async function fotmobLeaders(league: string, kind: 'goals'|'assists', season: nu
   if (selectedId === null || selectedId === undefined) {
     // Some newer leagues use a large synthetic season label; permit it only
     // when the API explicitly identifies the current season as the requested one.
-    if (!currentId || str(currentName?.name) !== seasonLabel) return [];
+    if (!currentId || str(currentName?.name) !== seasonLabel) return;
   }
   const seasonId = selectedId || currentId;
-  if (!seasonId) return [];
+  if (!seasonId) return;
   const data = await fotmobJson('leagueseasondeepstats', {
     id: String(id), season:String(seasonId), type:'players', stat,
   });
-  if (number(data.currentSeasonId) !== null && number(data.currentSeasonId) !== seasonId) return [];
-  if (str(data.currentStatName) && str(data.currentStatName) !== stat) return [];
+  if (number(data.currentSeasonId) !== null && number(data.currentSeasonId) !== seasonId) return;
+  if (str(data.currentStatName) && str(data.currentStatName) !== stat) return;
+  // Only an explicit, season- and metric-matched empty list is evidence of
+  // an empty ranking. Missing fields and rejected rows remain provider failures.
+  if (Array.isArray(data.statsData) && !data.statsData.length &&
+      number(data.currentSeasonId) === seasonId && str(data.currentStatName) === stat) return [];
   const statsData = array(data.statsData);
   const players = normalize(statsData,stat);
-  if (!players.length) return [];
+  if (!players.length) return;
   // Enrich with club names from the league hub; never fail the ranked list if that endpoint is unavailable.
   try {
     const hub=await fotmobJson('leagues',{id:String(id)});
@@ -173,14 +177,20 @@ async function loadLeaders(league: string, kind: 'goals' | 'assists', season: nu
   } catch (err) {
     console.warn('[Leaders] ESPN unavailable', {league, kind, reason:err instanceof Error ? err.message : 'unknown'});
   }
+  let verifiedEmpty = false;
   try{
     const players=await fotmobLeaders(league,kind,season);
-    if(players.length) return NextResponse.json({players,source:'FotMob',season,league,kind} satisfies LeaderResponse);
+    verifiedEmpty = players?.length === 0;
+    if(players?.length) return NextResponse.json({players,source:'FotMob',season,league,kind} satisfies LeaderResponse);
     console.warn('[Leaders] FotMob has no validated stats',{league,kind,season});
   }catch(err){console.warn('[Leaders] FotMob unavailable',{league,kind,reason:err instanceof Error?err.message:'unknown'});}
   try{
     const players=await apiFootballLeaders(league,kind,season);
     if(players.length) return NextResponse.json({players,source:'API-Football',season,league,kind} satisfies LeaderResponse);
   }catch(err){console.warn('[Leaders] API-Football fallback failed',{league,kind,reason:err instanceof Error?err.message:'unknown'});}
+  if (verifiedEmpty) {
+    return NextResponse.json({players:[],source:'FotMob',season,league,kind} satisfies LeaderResponse,
+      {headers:{'Cache-Control':'no-store'}});
+  }
   return NextResponse.json({error:'Verified season leaders unavailable',players:[],code:'SOURCES_UNAVAILABLE'},{status:503,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
 }

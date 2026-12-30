@@ -1,9 +1,7 @@
 'use client';
 import { footballDisplayName } from '../../lib/match-display-ar';
 
-import { espnSoccerBadge } from '../../lib/sports-media';
-import FootballTeamBadge from './FootballTeamBadge';
-import { officialClubBadge, standingsBadge } from '../../lib/official-club-badges';
+import { standingCrests } from '../../lib/standing-crests';
 
 import AppIcon from './AppIcon';
 import { COMPETITIONS } from '../../lib/competitions';
@@ -30,6 +28,7 @@ interface StandingTeam {
   name: string;
   nameEn?: string;
   logo: string | null;
+  alternateLogo?: string | null;
   played: number | null;
   won: number | null;
   draw: number | null;
@@ -380,6 +379,7 @@ function normalizeTeam(
           'badge',
         ])
     ),
+    alternateLogo: safeImageUrl(item.alternateLogo),
     played: numberValue(
       firstValue(item, [
         'played',
@@ -550,9 +550,10 @@ function formatSeason(
   return `${start}–${end}`;
 }
 
-function StandingBadge({ name, logo }: { name: string; logo: string | null }) {
-  const [failed, setFailed] = useState(false);
-  if (!logo || failed) {
+function StandingBadge({ name, urls }: { name: string; urls: string[] }) {
+  const [index, setIndex] = useState(0);
+  const logo = urls[index];
+  if (!logo) {
     return (
       <span aria-hidden="true" className="w-7 h-7 rounded-full bg-emerald-600/15 border border-emerald-500/20 flex items-center justify-center text-[11px] text-emerald-400 flex-shrink-0">
         {name.charAt(0)}
@@ -563,11 +564,12 @@ function StandingBadge({ name, logo }: { name: string; logo: string | null }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      key={logo}
       src={logo}
       alt=""
       loading="lazy"
       className="w-6 h-6 sm:w-8 sm:h-8 object-contain flex-shrink-0"
-      onError={() => setFailed(true)}
+      onError={() => setIndex(index + 1)}
     />
   );
 }
@@ -578,16 +580,11 @@ function StandingClub({ team, name, source, compact = false }: {
   source: string | null;
   compact?: boolean;
 }) {
-  const badge = standingsBadge(source, team.id) ?? team.logo ??
-    (source === 'ESPN' ? espnSoccerBadge(team.id) : undefined) ?? null;
+  const urls = standingCrests(source, team.id, name, team.logo, team.alternateLogo);
 
   return (
     <span className={compact ? 'ask-club' : 'flex items-center gap-2 min-w-0'}>
-      {officialClubBadge(name) ? (
-        <FootballTeamBadge name={name} size={compact ? 24 : 32} />
-      ) : (
-        <StandingBadge key={badge} name={name} logo={badge} />
-      )}
+      <StandingBadge key={JSON.stringify(urls)} name={name} urls={urls} />
       <span className={compact ? 'min-w-0' : 'truncate max-w-[100px] sm:max-w-[200px]'} title={name}>
         {name}
       </span>
