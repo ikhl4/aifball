@@ -1,3 +1,4 @@
+import { arabicName, arabicNews } from './fantasy-ar';
 import { clubNameAr, footballNameInArabic } from './football-names-ar';
 import type { Game, Board, Player } from './fantasy';
 
@@ -20,7 +21,7 @@ const aliases = new Map(Object.entries({
 
 export function board(league:Game, data:Row, now=Date.now()):Board {
   const sp = league==='esp';
-  const clubs = new Map(rows(data.teams).map(t=>[String(t.id),arabic(label(t.name))]));
+  const clubs = new Map(rows(data.teams).map(t=>[String(t.id),arabicName(arabic(label(t.name)))]));
   const events=rows(data.events);
   const current=events.find(e=>e.is_current);
   const next=events.find(e=>e.is_next);
@@ -47,10 +48,10 @@ export function board(league:Game, data:Row, now=Date.now()):Board {
     const full=[label(p.first_name),label(p.second_name)].filter(Boolean).join(' ');
     const translated=footballNameInArabic(full)||aliases.get(name)||name;
     players.push({
-      id:String(p.id),name:translated,original:full.toLowerCase().includes(name.toLowerCase()) ? full : [name,full].filter(Boolean).join(' · '),team:clubs.get(String(sp?p.teamId:p.team))||'',pos,status,total,
+      id:String(p.id),name:arabicName(translated),original:full.toLowerCase().includes(name.toLowerCase()) ? full : [name,full].filter(Boolean).join(' · '),team:clubs.get(String(sp?p.teamId:p.team))||'',pos,status,total,
       round:week===null?null:num(sp?scores.find(w=>Number(w.weekNumber)===week)?.points:p.event_points),
       form:sp ? recent.length ? Math.round(recent.reduce((sum,w)=>sum+Number(w.points),0)*10/Math.min(3,week||3))/10:null : num(p.form),
-      news,date:label(p.news_added),chance,yellow:num(p.yellow_cards),red:num(p.red_cards),minutes:num(p.minutes),
+      news:arabicNews(news),date:label(p.news_added),chance,yellow:num(p.yellow_cards),red:num(p.red_cards),minutes:num(p.minutes),
       eligible:p.can_select!==false && p.can_transact!==false && (sp?recent.length>=Math.min(2,week||2):true),
     });
   }

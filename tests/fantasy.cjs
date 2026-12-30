@@ -29,3 +29,28 @@ test('Missing data is not a zero score',()=>{
   assert.throws(()=>board('eng',{elements:[{...p,total_points:null}]}));
   assert.equal(board('ksa',{elements:[p]}).players[0].round,null);
 });
+const {lineup,shapes}=load('lib/fantasy.ts');
+const {arabicName,arabicNews}=load('lib/fantasy-ar.ts');
+test('Arabic player labels and news',()=>{
+  for(const [name,expected] of Object.entries({Samu:'سامو',Mailson:'مايلسون',Nacho:'ناتشو',Pululu:'بولولو'}))
+    assert.equal(arabicName(name),expected);
+  assert.equal(arabicNews('Knee injury - Expected back 2 Jan'),'إصابة في الركبة · العودة المتوقعة ٢ يناير');
+  assert.doesNotMatch(arabicName('Ødegaard João Núñez'),/[a-z]/i);
+});
+test('Round XI maximizes real points without doubling and filters future risks only',()=>{
+  const players=[1,2,3,4].flatMap(pos=>Array.from({length:6},(_,i)=>({
+    id:pos+'-'+i,pos,eligible:true,status:i?'ok':'injured',form:6-i,round:pos*10-i,total:50,chance:null,minutes:180
+  })));
+  const best=lineup(players,false);
+  assert.equal(best.code,'3-4-3');
+  assert.equal(best.star.id,'4-0');
+  assert.equal(best.points,best.lines.flat().reduce((n,p)=>n+p.round,0));
+  for(const code of shapes){
+    const team=lineup(players,true,code);
+    assert.equal(team.lines.flat().length,11);
+    assert.ok(team.lines.flat().every(p=>p.status==='ok'));
+    assert.equal(team.lines.slice(1).map(l=>l.length).join('-'),code);
+  }
+  assert.equal(lineup(players.filter(p=>p.pos!==1),false),null);
+  assert.equal(lineup(players.map(p=>({...p,round:null})),false),null);
+});

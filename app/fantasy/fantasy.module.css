@@ -50,3 +50,49 @@
 .page a.story{color:var(--ink)}
 .more{width:100%;padding:15px}
 .page footer{margin-top:24px;border-top:1px solid var(--line);padding:14px 0}
+
+/* Compact mobile layout */
+.page{padding:10px 10px 48px}
+.page header{padding:3px 2px 11px;font-size:13px}
+.page h1{font-size:19px}
+.page nav button{font-size:14px;padding:7px 0}
+.page small,.meta,.page p,.page footer{font-size:12px;line-height:1.55}
+.meta,.page p{margin:9px 2px}
+.hero{padding:12px 14px;border-radius:17px}
+.hero h2{margin-top:6px;font-size:18px}
+.hero p{margin:3px 0 8px}
+.stats{margin-top:8px}
+.stats button{padding:5px 0;font-size:12px}
+.stats b{font-size:15px}
+.sections{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--line);margin-bottom:10px}
+.sections button{min-height:39px;white-space:nowrap;font-weight:700;color:var(--muted);font-size:clamp(10px,3.1vw,14px);border-bottom:3px solid transparent}
+.sections button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.filters{margin:9px 0}
+.filters input,.filters select{padding:7px 9px}
+.filters input::placeholder{font-size:13px}
+.row{padding:0 5px}
+.player{padding:7px 0;grid-template-columns:22px 26px 1fr auto;gap:2px 6px}
+.rank{height:23px;font-size:12px;border-radius:7px}
+.name strong,.score{font-size:14px;line-height:1.25}
+.player small{font-size:11px;line-height:1.45}
+.flag{grid-column:3/5;padding:0 7px;font-size:11px}
+.star{font-size:21px;min-width:35px}
+.shirt{width:26px;height:26px;filter:drop-shadow(0 2px 2px #001e1833)}
+.squad{max-width:510px;margin:0 auto}
+.toolbar,.focus{display:flex;align-items:center;gap:9px;justify-content:space-between}
+.toolbar{margin:8px 1px;color:var(--accent);font-size:14px}
+.toolbar select{font-size:14px;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:6px 10px;border-radius:10px}
+.field{isolation:isolate;position:relative;overflow:hidden;display:grid;gap:5px;padding:12px 5px;border-radius:20px;background:repeating-linear-gradient(0deg,#ffffff08 0 10%,#001b190a 10% 20%),radial-gradient(ellipse at top,#139069,#086449 60%,#054532);box-shadow:inset 0 0 32px #001d1833}
+.lines{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.line{display:flex;justify-content:space-evenly;gap:2px}
+.line button{position:relative;display:flex;align-items:center;flex:1;min-width:0;max-width:100px;flex-direction:column;border-radius:11px;padding:4px 0 2px}
+.line button[aria-pressed=true]{background:#f6fff526;box-shadow:inset 0 0 0 1px #ccffe7ad}
+.line .shirt{width:clamp(31px,8.7vw,43px);height:clamp(29px,8.3vw,40px);filter:drop-shadow(0 3px 3px #001d1888)}
+.line span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px;padding:1px 5px;margin-top:2px;color:white;background:#062c25f5;font-weight:bold;font-size:clamp(10px,2.9vw,13px);line-height:1.6}
+.line b{background:#baffdd;color:#073d30;min-width:29px;border-radius:0 0 6px 6px;line-height:1.35;font-size:12px;direction:ltr}
+.line em{position:absolute;top:1px;right:calc(50% - 26px);color:#172f21;background:#ffdc76;width:16px;line-height:16px;font-size:11px;border-radius:50%;font-style:normal}
+.focus{margin-top:8px;border-radius:15px;background:var(--card);border:1px solid var(--line);padding:6px 10px;font-size:14px}
+.focus div{flex:1}
+.focus>strong{text-align:center;color:var(--accent)}
+.focus .shirt{width:33px;height:33px}
+@media(max-width:360px){.page{padding-inline:6px}.line span{padding-inline:3px}.focus{gap:5px}}

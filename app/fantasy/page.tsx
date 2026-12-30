@@ -1,15 +1,78 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { games, positions, states, suggestions, type Board, type Game, type Player } from '../../lib/fantasy';
+import { lineup, shapes, games, positions, states, suggestions, type Board, type Game, type Player } from '../../lib/fantasy';
 import type { Story } from '../../lib/football-news';
 import s from './fantasy.module.css';
 
-const tabs=['الترشيحات','النقاط','الغيابات','الأخبار','متابعتي'];
+const tabs=['الترشيحات','النقاط','الغيابات','الأخبار','متابعتي','التشكيلة'];
 const number=(n:number|null)=>n===null?'—':n.toLocaleString('ar-EG',{maximumFractionDigits:1});
 const clock=(d:string)=>Number.isFinite(Date.parse(d))?new Date(d).toLocaleString('ar-EG',{timeZone:'Asia/Riyadh',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'—';
 const normalize=(q:string)=>q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064B-\u065F.]/g,'').replace(/[أإآ]/g,'ا').trim();
 const flags:Player['status'][]=['injured','suspended','doubtful','out'];
+
+const colors:Record<string,string>={
+  'الاتحاد':'#ffda48','النصر':'#ffe357','التعاون':'#ffd749','الحزم':'#f6ce58','الهلال':'#428aff','الفتح':'#48afff','الدرعية':'#ff9662',
+  'الأهلي':'#36d99e','الشباب':'#ffffff','القادسية':'#ff535a','الاتفاق':'#ef5463','الفيحاء':'#ff874a','الفيصلي':'#d85776',
+  'مانشستر سيتي':'#86d5ff','مانشستر يونايتد':'#ff5757','ليفربول':'#ff4157','أرسنال':'#ff5252','تشيلسي':'#437eff','نيوكاسل يونايتد':'#ffffff',
+  'برشلونة':'#708aff','ريال مدريد':'#ffffff','أتلتيكو مدريد':'#ff5b65','فياريال':'#ffed58',
+};
+function Shirt({player}:{player:Player}){
+  const color=player.pos===1?'#d1fa74':colors[player.team]||['#a3ecff','#ffd0a3','#f3e8ff','#80eccd'][player.pos-1];
+  const stripe=player.team==='برشلونة'?'#a60b44':player.team==='النصر'?'#2464d6':'#082931';
+  return <svg className={s.shirt} viewBox="0 0 48 44" aria-hidden="true">
+    <path d="M16 3 8 6 1 17l8 5 4-5-1 23q12 3 24 0l-1-23 4 5 8-5L40 6l-8-3Q24 10 16 3Z" fill={color} stroke="#ffffff80"/>
+    <path d="M16 3q8 15 16 0M3 15l8 5m26 0 8-5" fill="none" stroke={stripe} strokeWidth="2"/>
+    <path d="M13 17 12 40l6 1V14L9 6zM35 17l1 23-5 1V15l8-9z" fill="#000" opacity=".09"/>
+    <path d="M21 11h6v30h-6z" fill={stripe} opacity=".75"/>
+    <path d="M29 15h4v4h-4z" fill={stripe}/>
+  </svg>
+}
+
+function Squad({data,watch,toggle}:{data:Board;watch:string[];toggle:(id:string)=>void}){
+  const [future,setFuture]=useState(false);
+  const [shape,setShape]=useState('');
+  const [active,setActive]=useState('');
+  const team=lineup(data.players,future,shape);
+  const selected=team?.lines.flat().find(p=>p.id===active)??team?.star;
+  const digit=(x:string)=>x.replace(/\d/g,n=>number(+n));
+  return <section className={s.squad}>
+    <nav aria-label="نوع التشكيلة">
+      <button aria-pressed={!future} onClick={()=>{setFuture(false);setActive('')}}>نجوم الجولة {number(data.week)}</button>
+      <button disabled={!data.next} aria-pressed={future} onClick={()=>{setFuture(true);setActive('')}}>ترشيحات الجولة {data.next?number(data.next):'المقبلة'}</button>
+    </nav>
+    <div className={s.toolbar}>
+      <strong>{future?'اختيارات فوتبلاي':team?number(team.points)+' نقطة · دون مضاعفة':'تشكيلة الجولة'}</strong>
+      <select aria-label="خطة اللعب" dir="ltr" value={shape} onChange={e=>{setShape(e.target.value);setActive('')}}>
+        <option value="">{team?digit(team.code)+' · ':''}تلقائي</option>
+        {shapes.map(code=><option key={code} value={code}>{digit(code)}</option>)}
+      </select>
+    </div>
+    {team&&selected?<><div className={s.field}>
+      <svg viewBox="0 0 320 400" preserveAspectRatio="none" aria-hidden="true" className={s.lines}>
+        <g stroke="#edfff967" strokeWidth="1.2" fill="none">
+          <rect x="8" y="8" width="304" height="384" rx="3"/>
+          <path d="M8 200h304M80 8v60h160V8M122 8v25h76V8M80 392v-60h160v60M122 392v-25h76v25M132 68q28 31 56 0M132 332q28-31 56 0"/>
+          <circle cx="160" cy="200" r="39"/><circle cx="160" cy="200" r="2" fill="white"/>
+        </g>
+      </svg>
+      {team.lines.map((line,i)=><div className={s.line} key={i}>
+        {line.map(p=><button key={p.id} aria-pressed={p.id===selected.id} aria-label={p.name+'، '+p.team} onClick={()=>setActive(p.id)}>
+          <Shirt player={p}/>{team.star===p&&<em aria-hidden="true">★</em>}
+          <span>{p.name}</span><b>{number(future?p.form:p.round)}</b>
+        </button>)}
+      </div>)}
+    </div>
+    <div className={s.focus}>
+      <Shirt player={selected}/>
+      <div><strong>{selected.name}</strong><small>{selected.team} · {positions[selected.pos]} · {states[selected.status]}</small></div>
+      <strong>{number(future?selected.form:selected.round)}<small>{future?'المستوى':'نقطة'}</small></strong>
+      <button className={s.star} aria-label={'متابعة '+selected.name} aria-pressed={watch.includes(selected.id)} onClick={()=>toggle(selected.id)}>{watch.includes(selected.id)?'★':'☆'}</button>
+    </div>
+    <p>{future?'★ مرشح القيادة حسب المستوى بين المتاحين. لا تشمل التشكيلة الميزانية أو حدّ النادي.':'★ الأعلى نقاطًا في التشكيلة. يختار فوتبلاي أعلى مجموع حسب الخطة من نقاط اللعبة، وقد تتغيّر أثناء الجولة.'}</p>
+    </>:<p>لا تتوفر نقاط كافية لتكوين تشكيلة كاملة بهذه الخطة.</p>}
+  </section>
+}
 
 export default function Fantasy(){
   const [game,setGame]=useState<Game>('ksa');
@@ -38,7 +101,7 @@ function League({game}:{game:Game}){
   const [busy,setBusy]=useState(true);
   const [stories,setStories]=useState<Story[]>();
   const [newsError,setNewsError]=useState(false);
-  const [tab,setTab]=useState(0);
+  const [tab,setTab]=useState(5);
   const [round,setRound]=useState(false);
   const [status,setStatus]=useState('');
   const [query,setQuery]=useState('');
@@ -98,7 +161,7 @@ function League({game}:{game:Game}){
     <div className={s.meta}><span>{games[game][1]} · {data?'تحديث '+clock(data.updated):busy?'جارٍ جلب البيانات…':'تعذّر الاتصال'}</span>
       <button disabled={busy} onClick={()=>setReload(v=>v+1)}>{busy?'…':'↻ تحديث'}</button></div>
     {error&&<p role="alert">{data?'تعذّر التحديث. الظاهر آخر بيانات جلبناها.':'تعذّر جلب بيانات اللعبة. جرّب تحديث أو افتح اللعبة الرسمية.'}</p>}
-    {data&&<section className={s.hero}>
+    {data&&tab!==5&&<section className={s.hero}>
       <div className={s.pitch} aria-hidden="true"><span>★</span></div>
       <small>{data.next?'الجولة '+number(data.next):'ملخص الموسم'} {data.deadline&&' · الإغلاق '+clock(data.deadline)+' بتوقيت الرياض'}</small>
       {top&&data.next?<><h2>ترشيح الجولة · <bdi>{top.name}</bdi></h2>
@@ -106,8 +169,8 @@ function League({game}:{game:Game}){
       <div className={s.stats}>{(['injured','suspended','doubtful'] as const).map(f=>
         <button key={f} onClick={()=>{select(2);setStatus(f)}}><b>{number(alerts.filter(p=>p.status===f).length)}</b> {f==='injured'?'إصابات':f==='suspended'?'إيقافات':'محل شك'}</button>)}</div>
     </section>}
-    <div className={s.tabs}>{tabs.map((t,i)=><button key={t} aria-pressed={tab===i} onClick={()=>select(i)}>{t}{i===4&&danger>0?' •':''}</button>)}</div>
-    {tab===3?<section>
+    <div className={s.sections}>{[5,0,1,2,3,4].map(i=><button key={i} aria-pressed={tab===i} onClick={()=>select(i)}>{tabs[i]}{i===4&&danger>0?' •':''}</button>)}</div>
+    {tab===5?(data&&<Squad data={data} watch={saved} toggle={toggle}/>):tab===3?<section>
       <h3>أخبار اللاعبين · آخر ٢٤ ساعة</h3>
       <p>تقارير صحفية قد تتغيّر. راجع تبويب الغيابات لمعرفة حالة اللاعب في اللعبة.</p>
       {stories?.map(st=><a key={st.url} href={st.url} target="_blank" rel="noreferrer" className={s.story}>
@@ -133,7 +196,7 @@ function League({game}:{game:Game}){
         return <article key={p.id}>
           <div className={s.row}>
             <button className={s.player} aria-expanded={open} onClick={()=>setExpanded(open?'':p.id)}>
-              <span className={s.rank}>{number(i+1)}</span>
+              <span className={s.rank}>{number(i+1)}</span><Shirt player={p}/>
               <span className={s.name}><strong><bdi>{p.name}</bdi></strong><small>{p.team} · {positions[p.pos]}</small></span>
               <span className={s.score}>{tab===0?number(p.form):number(tab===1?metric(p):p.total)}<small>{tab===0?'المستوى':'نقطة'}</small></span>
               {p.status!=='ok'&&<span className={s.flag} data-risk={p.status}>{states[p.status]}</span>}
@@ -142,7 +205,6 @@ function League({game}:{game:Game}){
           </div>
           {open&&<div className={s.detail}>
             <strong>{states[p.status]}{p.chance!==null?' · احتمال المشاركة في الجولة القادمة '+number(p.chance)+'٪':''}</strong>
-            <p><bdi>{p.original}</bdi></p>
             {p.news&&<p dir="auto">{p.news}</p>}
             <p>الموسم {number(p.total)} نقطة · الجولة {number(data.week)} · {number(p.round)} نقطة</p>
             <p>{formTitle} {number(p.form)}{p.minutes!==null?' · '+number(p.minutes)+' دقيقة':''}</p>
