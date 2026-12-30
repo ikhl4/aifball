@@ -902,6 +902,67 @@ function renderFormattedText(
   return elements;
 }
 
+const homeTopics = [
+  ['تحليل', 'وش يعني xG وكيف ينحسب؟', 'Analysis', 'How is xG calculated?'],
+  ['الكرة السعودية', 'من لعب للهلال والاتحاد والشباب؟', 'Saudi football', 'Who played for Hilal, Ittihad and Shabab?'],
+  ['تاريخ', 'وش قصة ديربي الرور؟', 'History', 'How did the Ruhr derby start?'],
+  ['تكتيك', 'كيف تكسر الضغط العالي؟', 'Tactics', 'How do you beat a high press?'],
+  ['أساطير', 'وش قصة بوبي تشارلتون؟', 'Legends', 'Who was Bobby Charlton?'],
+  ['إحصائيات', 'وش الفرق بين xG وxA؟', 'Stats', 'How do xG and xA differ?'],
+  ['تشكيلات', 'وش تشكيلة دورتموند عام ١٩٩٥؟', 'Squads', 'Dortmund’s squad in 1995?'],
+  ['فانتازي', 'كيف أختار كابتن الجولة؟', 'Fantasy', 'How do I pick a captain?'],
+] as const;
+
+function HomeQuestions({ language, dark, disabled, onAsk }: {
+  language: Language; dark: boolean; disabled: boolean; onAsk: (question: string) => void;
+}) {
+  const [start, setStart] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [fading, setFading] = useState(false);
+  const ar = language === 'ar';
+  const stopped = paused || hover || focused || disabled;
+
+  useEffect(() => {
+    if (stopped) return;
+    const fade = window.setTimeout(() => setFading(true), 6500);
+    const rotate = window.setTimeout(() => {
+      setStart(i => (i + 2) % homeTopics.length);
+      setFading(false);
+    }, 7000);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(rotate);
+      setFading(false);
+    };
+  }, [start, stopped]);
+
+  return (
+    <section aria-label={ar ? 'أسئلة مقترحة' : 'Suggested questions'} className="mx-auto w-full max-w-lg self-start pt-5 sm:pt-7">
+      <div className={`grid grid-cols-2 gap-2.5 transition-opacity duration-500 motion-reduce:transition-none ${fading && !stopped ? 'opacity-0' : 'opacity-100'}`}
+        onPointerEnter={e => setHover(e.pointerType === 'mouse')} onPointerLeave={() => setHover(false)}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        {homeTopics.slice(start, start + 2).map(([tag, question, enTag, enQuestion]) => (
+          <button type="button" key={tag} disabled={disabled} onClick={() => onAsk(ar ? question : enQuestion)}
+            className={`flex min-h-24 flex-col gap-1 rounded-2xl border p-3 text-start transition-colors focus-visible:outline-emerald-500 ${dark ? 'border-emerald-300/20 bg-emerald-900/40 text-white hover:bg-emerald-900' : 'border-emerald-100 bg-emerald-50/60 text-emerald-950 hover:bg-emerald-100'}`}>
+            <span className={`flex w-full items-center justify-between text-xs font-bold ${dark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+              {ar ? tag : enTag}<span aria-hidden="true">{ar ? '↖' : '↗'}</span>
+            </span>
+            <span className="text-sm font-bold leading-6">{ar ? question : enQuestion}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => setPaused(p => !p)}
+        aria-label={paused ? (ar ? 'تشغيل تبديل الأسئلة' : 'Resume rotation') : (ar ? 'إيقاف تبديل الأسئلة' : 'Pause rotation')}
+        className={`mx-auto flex h-10 items-center gap-1.5 px-4 ${dark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+        {homeTopics.map((_, i) => i % 2 === 0 && <span key={i} className={`h-1 rounded-full bg-current ${i === start ? 'w-4' : 'w-1 opacity-30'}`} />)}
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d={paused ? 'M3 1L11 6L3 11Z' : 'M2 1h3v10H2zM7 1h3v10H7z'}/></svg>
+      </button>
+    </section>
+  );
+}
+
 export default function FootPlayChat() {
   const { user, isLoaded: authLoaded } = useUser();
 
@@ -2158,7 +2219,7 @@ export default function FootPlayChat() {
           followTail.current=el.scrollHeight-el.scrollTop-el.clientHeight<72;
         }} className="flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 max-w-4xl w-full mx-auto flex flex-col relative z-10 custom-scrollbar">
         {messages.length === 0 ? (
-          <div className="grid h-full shrink-0 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)]" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
+          <div className="grid h-full shrink-0 grid-rows-[minmax(min-content,1fr)_auto_minmax(min-content,1fr)]" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
             <div className="self-start">
               <div className="text-start space-y-1 mb-3 px-1">
                 <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
@@ -2197,12 +2258,13 @@ export default function FootPlayChat() {
               )}
             </div>
 
-            <div className="pt-[clamp(1rem,calc(50dvh-14rem),5rem)] w-full space-y-2 text-center">
+            <div className="pt-[clamp(1rem,calc(50dvh-19rem),5rem)] w-full space-y-2 text-center">
               <p className={isDarkMode ? 'text-emerald-300 font-bold text-xl sm:text-2xl' : 'text-emerald-700 font-bold text-xl sm:text-2xl'}>{t('الله حيه', 'Welcome!')} <span aria-hidden='true'>⚽</span></p>
               <h2 className={`text-[clamp(0.875rem,4.45vw,1.25rem)] font-bold leading-relaxed sm:text-2xl ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
                 {t('ماذا تريد ان تعرف عن كرة القدم والرياضه ؟', 'What would you like to know about football and sports?')}
               </h2>
             </div>
+            <HomeQuestions language={language} dark={isDarkMode} disabled={loading} onAsk={question => { void sendMessage(question); }} />
           </div>
         ) : (
           <div className={`ask-thread ${isDarkMode ? 'night' : ''}`}>
