@@ -54,7 +54,6 @@ import ChatImageCard from './components/ChatImageCard';
 import FootballNewsCards from './components/FootballNewsCards';
 import AutoChatImage from './components/AutoChatImage';
 import MatchPoster from './components/MatchPoster';
-import AnalyticsDashboard from './components/AnalyticsDashboard';
 import DocumentaryVideo from './components/DocumentaryVideo';
 import { MatchVisualDemo } from './components/MatchVisualReport';
 import PlayerComparison from './components/PlayerComparison';
@@ -1003,8 +1002,6 @@ export default function FootPlayChat() {
     setLanguage(next);
     try { localStorage.setItem(appLanguageKey, next); } catch {}
   }
-  const [homeScreen, setHomeScreen] = useState<'home' | 'analytics'>('home');
-  const homeSwipe = useRef<{x:number;y:number} | null>(null);
 
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showFantasyChoices, setShowFantasyChoices] = useState(false);
@@ -2232,25 +2229,8 @@ export default function FootPlayChat() {
       <main onScroll={event=>{
           const el=event.currentTarget;
           followTail.current=el.scrollHeight-el.scrollTop-el.clientHeight<72;
-        }} className={`flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 ${messages.length === 0 && homeScreen === 'analytics' ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto flex flex-col relative z-10 custom-scrollbar`}
-        onTouchStart={e => { if (messages.length === 0 && !(e.target as Element).closest('[data-statistics-scroll]')) homeSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
-        onTouchEnd={e => {
-          const start = homeSwipe.current;
-          homeSwipe.current = null;
-          if (!start || messages.length !== 0) return;
-          const dx = e.changedTouches[0].clientX - start.x;
-          const dy = e.changedTouches[0].clientY - start.y;
-          if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.5) setHomeScreen(dx < 0 ? 'analytics' : 'home');
-        }}>
-        {messages.length === 0 && (
-          <nav aria-label={t('شاشات فوتبلاي', 'AiFBall screens')} className={`sticky top-0 z-20 mx-auto mb-5 flex w-full max-w-sm gap-1 rounded-2xl border p-1 shadow-lg backdrop-blur-lg ${isDarkMode ? "border-emerald-500/30 bg-emerald-950/60" : "border-emerald-800/25 bg-[#155c3e] shadow-emerald-950/10"}`}>
-            <button type="button" aria-current={homeScreen === 'home' ? 'page' : undefined} onClick={() => setHomeScreen('home')}
-              className={`flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition ${homeScreen === 'home' ? 'bg-emerald-600 text-white' : (isDarkMode ? 'text-gray-300 hover:bg-white/10' : 'text-white hover:bg-emerald-700/60')}`}>{t('الرئيسية', 'Home')}</button>
-            <button type="button" aria-current={homeScreen === 'analytics' ? 'page' : undefined} onClick={() => setHomeScreen('analytics')}
-              className={`flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold transition ${homeScreen === 'analytics' ? 'bg-emerald-600 text-white' : (isDarkMode ? 'text-gray-300 hover:bg-white/10' : 'text-white hover:bg-emerald-700/60')}`}><span className="inline-flex items-center justify-center gap-2">{t('مركز الاحصائيات', 'Statistics Center')} <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 16v-3m5 3V8m5 8v-5"/><path d="M6 19h12"/></svg></span></button>
-          </nav>
-        )}
-        {messages.length === 0 ? (homeScreen === 'home' ? (
+        }} className="flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 max-w-4xl w-full mx-auto flex flex-col relative z-10 custom-scrollbar">
+        {messages.length === 0 ? (
           <div className="flex-1 flex flex-col justify-center my-auto py-2" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
             <div className="text-start space-y-3 mb-5 px-1">
               <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold tracking-widest uppercase pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
@@ -2267,7 +2247,7 @@ export default function FootPlayChat() {
               </p>
             </div>
 
-            <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="mb-6 grid grid-cols-4 gap-2">
+            <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="grid grid-cols-4 gap-2">
               {[
                 { title: t('إضافة التطبيق للرئيسية', 'Install app'), icon: 'plus', install: true },
                 { title: t('الأكاديمية التدريبية', 'Training academy'), icon: 'activity', href: '/academy' },
@@ -2288,7 +2268,12 @@ export default function FootPlayChat() {
               </section>
             )}
 
-
+            <div className="my-4 w-full space-y-1 text-center sm:my-5">
+              <p className={isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold'}>{t('الله حيه', 'Welcome!')}</p>
+              <h2 className={`text-[clamp(0.875rem,4.45vw,1.25rem)] font-bold leading-relaxed sm:text-2xl ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
+                {t('ماذا تريد ان تعرف عن كرة القدم والرياضه ؟', 'What would you like to know about football and sports?')}
+              </h2>
+            </div>
 
             {/* بطاقات أسئلة الاستكشاف التفاعلية */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full">
@@ -2349,10 +2334,6 @@ export default function FootPlayChat() {
             </div>
           </div>
         ) : (
-          <div className="min-w-0 w-full flex-1">
-            <AnalyticsDashboard isDark={isDarkMode} />
-          </div>
-        )) : (
           <div className={`ask-thread ${isDarkMode ? 'night' : ''}`}>
             <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) => {
