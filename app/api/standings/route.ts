@@ -28,6 +28,7 @@ interface StandingRow {
   pos: number | null;
   name: string;
   logo: string | null;
+  alternateLogo?: string | null;
   played: number | null;
   won: number | null;
   draw: number | null;
@@ -453,7 +454,9 @@ function normalizeESPNRow(
   if (!name) return null;
 
   const logos = array(team.logos);
-  const firstLogo = record(logos[0]);
+  // Keep a second distinct URL from the very same team, not another provider's ID.
+  const crests = [...new Set([...logos.map(item => first(record(item), ['href', 'url'])), team.logo]
+    .map(safeLogo).filter((url): url is string => Boolean(url)))];
 
   const gf = espnStat(entry, [
     'pointsFor',
@@ -484,10 +487,8 @@ function normalizeESPNRow(
 
     name,
 
-    logo: safeLogo(
-      first(firstLogo, ['href', 'url']) ??
-        team.logo
-    ),
+    logo: crests[0] ?? null,
+    alternateLogo: crests[1] ?? null,
 
     played: espnStat(entry, [
       'gamesPlayed',

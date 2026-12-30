@@ -3,12 +3,12 @@ import {useState} from 'react';
 
 // Only try URLs supplied for this entry. A network failure should not leave
 // a broken image, hide the other asset or affect the next competition.
-export default function RankingMedia({name, photo, logo, driver = false}:{
-  name:string; photo?:string|null; logo?:string|null; driver?:boolean;
+export default function RankingMedia({name, photo, logo, alternateLogo, driver = false}:{
+  name:string; photo?:string|null; logo?:string|null; alternateLogo?:string|null; driver?:boolean;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const portrait = photo && !failed.includes(photo) ? photo : null;
-  const badge = logo && !failed.includes(logo) ? logo : null;
+  const badge = [logo, alternateLogo].find(src => src && !failed.includes(src));
   const fail = (src:string) => setFailed(old => old.includes(src) ? old : [...old,src]);
   const initials = name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('');
   return <span aria-hidden="true" className="relative inline-grid h-8 w-8 shrink-0 place-items-center rounded-full bg-emerald-600/10 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">

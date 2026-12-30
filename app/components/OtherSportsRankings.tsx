@@ -1,4 +1,5 @@
 'use client';
+import { rankingNumber } from '../../lib/match-display-ar';
 import RankingMedia from './RankingMedia';
 import { useEffect, useState } from 'react';
 import type { AppLanguage } from '../../lib/app-language';
@@ -53,18 +54,18 @@ export default function OtherSportsRankings({language='ar'}:{language?:AppLangua
       {status==='unavailable'&&<p role="status" className="p-4 text-sm">{tr('التصنيف غير متاح من المصدر حاليًا. لا نعرض جداول تقديرية أو وهمية.','This ranking is currently unavailable from the provider. No fabricated data is shown.')}</p>}
       {status==='ready'&&ranking&&<>
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 bg-emerald-700/10 p-2 sm:p-3">
-          <div><h4 className="font-bold">{tr(ranking.title, current.options.find(o=>o[0]===code)?.[2]||code)}</h4><p className="text-xs opacity-70">{tr('المصدر: ','Source: ')}{ranking.source} {ranking.season?'· '+ranking.season:''}</p></div>
+          <div><h4 className="font-bold">{tr(ranking.title, current.options.find(o=>o[0]===code)?.[2]||code)}</h4><p className="text-xs opacity-70">{tr('المصدر: ','Source: ')}{ranking.source} {ranking.season?'· '+rankingNumber(ranking.season, language === 'ar'):''}</p></div>
           <span className="text-xs font-bold">{tr(ranking.metric,code==='ATP'||code==='WTA'||code.startsWith('F1_')?'Points':'W-L')}</span>
         </div>
         <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] gap-1.5 bg-emerald-900/10 px-2 py-1.5 text-[11px] font-bold">
           <span>#</span><span>{tr('الاسم / الفريق','Name / team')}</span><span>{tr(ranking.metric,'Value')}</span>
         </div>
         {(full?ranking.entries:ranking.entries.slice(0,10)).map(item=><div key={item.rank+'-'+item.name} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-1.5 border-t border-emerald-700/15 px-2 py-2 text-xs sm:text-sm">
-          <bdi className="font-bold text-emerald-500">{item.rank}</bdi>
+          <bdi className="font-bold text-emerald-500">{rankingNumber(item.rank, language === 'ar')}</bdi>
           <div className="flex min-w-0 items-center gap-2"><RankingMedia key={[code,item.logo,item.photo].join(':')} name={item.name} photo={item.photo} logo={item.logo} driver={code==='F1_DRIVERS'}/>
             <span className="min-w-0"><span dir="auto" className="block truncate font-semibold">{item.name}</span>{item.secondary&&<span dir="auto" className="block truncate text-[11px] opacity-60">{item.secondary}</span>}</span>
           </div>
-          <bdi dir="ltr" className="whitespace-nowrap font-bold tabular-nums">{item.value}</bdi>
+          <bdi dir="ltr" className="whitespace-nowrap font-bold tabular-nums">{rankingNumber(item.value, language === 'ar')}</bdi>
         </div>)}
         {ranking.entries.length>10&&<button type="button" className="w-full border-t border-emerald-700/15 px-2 py-2 text-xs font-bold text-emerald-500" onClick={()=>setFull(!full)}>{full?tr('عرض أقل','Show less'):tr('عرض الجدول كامل','Show full table')}</button>}
       </>}
