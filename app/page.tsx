@@ -4,7 +4,7 @@
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
-import { pollChatJob } from '../lib/chat-jobs-client';
+import { pollVisibleChatJob } from '../lib/visible-chat-job';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
@@ -1042,12 +1042,14 @@ export default function FootPlayChat() {
   const pollDurableJob = useCallback(async (jobId: string, sessionId: string, ownerId: string, signal: AbortSignal) => {
     const began = performance.now();
     let snapshot: Message[] | undefined;
-    const result = await pollChatJob(jobId, { signal, onUpdate(job) {
+    const result = await pollVisibleChatJob(jobId, { signal, onUpdate(job) {
       if (signal.aborted || jobOwnerRef.current !== ownerId) return;
       const stored = sessionsRef.current.find(item => item.id === sessionId);
       if (!stored) return;
       const msgs = [...stored.messages];
       if (!msgs.length || msgs[msgs.length - 1].role !== 'assistant') return;
+      // A queued or empty update after reconnect must not erase a partial answer.
+      if (!job.answer && job.status !== 'failed' && msgs[msgs.length - 1].content.trim()) return;
       const savedCard = msgs[msgs.length - 1].content.match(/^<aifball-player\b[^>]*\/?\s*>/i)?.[0];
       const accumulated = createChatAnswer();
       if (savedCard) accumulated.apply({ event: 'aifball_player_seed', answer: savedCard });
@@ -1564,7 +1566,7 @@ export default function FootPlayChat() {
     let latest = initial;
     // Save the latest received tokens before Safari is backgrounded.
     const persistOnBackground = () => {
-      if (activeRequestSession.current === id) saveSession(id, conv, latest);
+      if (!durableHandled && activeRequest.current === controller && activeRequestSession.current === id) saveSession(id, conv, latest);
     };
     window.addEventListener('pagehide', persistOnBackground);
     document.addEventListener('visibilitychange', persistOnBackground);
@@ -1641,6 +1643,9 @@ export default function FootPlayChat() {
           const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
           durableJobRef.current = pending;
           try { localStorage.setItem(DURABLE_JOB_KEY, JSON.stringify(pending)); } catch { setChatNotice('تعذر حفظ البحث على هذا الجهاز؛ أبقِ الصفحة مفتوحة حتى يكتمل.'); }
+          // The four-minute deadline is for direct streams and job creation.
+          // An acknowledged job has its own bounded foreground polling window.
+          window.clearTimeout(timeoutId);
           durableHandled = true;
           await pollDurableJob(durable.id, id, user.id, controller.signal);
           return;
