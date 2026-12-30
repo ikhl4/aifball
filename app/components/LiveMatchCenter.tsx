@@ -45,16 +45,22 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
   const [riyadhDay, setRiyadhDay] = useState(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date()));
   useEffect(() => {
     const clock = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'});
-    const timer = setInterval(() => setRiyadhDay(clock.format(new Date())), 30000);
-    return () => clearInterval(timer);
+    const tick = () => setRiyadhDay(clock.format(new Date()));
+    const timer = setInterval(tick, 30000);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', tick);
+    };
   }, []);
   function chooseDay(id: typeof date) {
     if (date === id) return;
     setDate(id); setStatus('all'); setBoard(undefined); setFailed(false); setExpanded(undefined);
   }
   const liveOnly = date === 'now';
-  const autoRefresh = liveOnly || date === 'today';
-  const [board, setBoard] = useState<FootballBoard>();
+  const autoRefresh = liveOnly || date === 'today' || date === 'yesterday';
+  const [snapshot, setBoard] = useState<(FootballBoard & { localDay: string })>();
+  const board = snapshot?.localDay === riyadhDay ? snapshot : undefined;
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState<{ eventId: string; view: 'summary' | 'report' }>();
   const [search, setSearch] = useState('');
@@ -87,7 +93,7 @@ function FootballMatchCenter({ isDark, language }: { isDark: boolean; language: 
         const response = await fetch('/api/espn?league=all&grouped=1&date=' + date, { signal: controller.signal });
         if (!response.ok) throw new Error('Scoreboard unavailable');
         const data: FootballBoard = await response.json();
-        if (!controller.signal.aborted) { setBoard(data); setFailed(false); }
+        if (!controller.signal.aborted) { setBoard({ ...data, localDay: riyadhDay }); setFailed(false); }
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       } finally {

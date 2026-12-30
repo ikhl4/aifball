@@ -1,3 +1,4 @@
+import { clubFoundation } from '../../../lib/club-foundation-search';
 import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
 import { archiveTurn, archiveRules } from '../../../lib/football-archive';
 import { archiveAnswer } from '../../../lib/football-records';
@@ -293,7 +294,9 @@ export async function POST(req: Request) {
     const query = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? rawQuestion;
     const topic=plainRequest && !era && !world && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
-    const archive=era ? archiveAnswer(era) : world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
+    const verified=era ? archiveAnswer(era) : world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
+    const archive = verified ?? (clubChat && !detail && (!world || world.kind==='founded') && (!fan || fan.kind==='founded')
+      ? await clubFoundation(query,req.signal) : undefined);
     // Existing verified final scores take precedence over open-ended historical research.
     const quick = era ? (archive ?? finalAnswer(query,locale)) : plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !era && !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;

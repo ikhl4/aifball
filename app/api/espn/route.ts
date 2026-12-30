@@ -1,10 +1,9 @@
+import { dayFixtures, providerDays } from '../../../lib/riyadh-fixtures';
 import { NextResponse } from 'next/server';
 import { matchFilterState } from '../../../lib/live-match-filters';
 import { footballLeagues, type FootballEvent } from '../../../lib/football-scoreboard';
 
 export const maxDuration = 20;
-
-const headers = { 'Cache-Control': 'public, max-age=0, s-maxage=25, stale-while-revalidate=25' };
 
 async function scoreboard(league: string, date: string) {
   const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${date}&limit=300`, {
@@ -33,36 +32,27 @@ export async function GET(request: Request) {
   const today = new Date(riyadh.format(new Date()) + 'T00:00:00Z');
   today.setUTCDate(today.getUTCDate() + offset);
   const day = today.toISOString().slice(0, 10);
-  const date = day.replace(/-/g, '');
-  const liveOnly = dateQuery === 'now';
-  const current = liveOnly || dateQuery === 'today';
-  const previousDate = new Date(today.getTime() - 86_400_000).toISOString().slice(0, 10);
-  const previous = previousDate.replace(/-/g, '');
-  const include = (event: FootballEvent) => {
-    const start = new Date(event.date);
-    if (!event.id || !Number.isFinite(start.getTime())) return false;
-    const kickoff = riyadh.format(start);
-    const live = current && (kickoff === day || kickoff === previousDate) && matchFilterState(event) === 'live';
-    return liveOnly ? live : kickoff === day || live;
-  };
+  const dates = providerDays(day);
+  const live = dateQuery === 'now' ? (event: FootballEvent) => matchFilterState(event) === 'live' : undefined;
+  // Relative date URLs must not serve yesterday's cached response at midnight.
+  const headers = { 'Cache-Control': 'no-store' };
+  async function readLeague(code: string) {
+    const responses = await Promise.allSettled(dates.map(key => scoreboard(code, key)));
+    const boards = responses.flatMap(r => r.status === 'fulfilled' ? [r.value] : []);
+    if (!boards.length) throw new Error('Scoreboard unavailable');
+    const rows: FootballEvent[] = boards.flatMap(board => board.events);
+    return { board: boards[0], events: dayFixtures(rows, day, live), partial: boards.length < dates.length };
+  }
   if (combined) {
-    // Include previous-day kickoffs still in progress after midnight in Riyadh.
     const codes = footballLeagues.map(([id]) => id);
-    const results = await Promise.allSettled(codes.map(async code => {
-      const days = await Promise.allSettled([scoreboard(code, date), scoreboard(code, previous)]);
-      if (days.every(result => result.status === 'rejected')) throw new Error('Scoreboard unavailable');
-      return {
-        events: days.flatMap(result => result.status === 'fulfilled' ? result.value.events as FootballEvent[] : []),
-        partial: days.some(result => result.status === 'rejected'),
-      };
-    }));
+    const results = await Promise.allSettled(codes.map(readLeague));
     if (results.every(result => result.status === 'rejected')) return NextResponse.json({ error: 'تعذّر جلب النتائج' }, { status: 502 });
     const seen = new Set<string>();
     const matches: Record<string, FootballEvent[]> = {};
     results.forEach((result, index) => {
       if (result.status !== 'fulfilled') return;
       matches[codes[index]] = result.value.events.filter(event => {
-        if (!include(event) || seen.has(event.id)) return false;
+        if (seen.has(event.id)) return false;
         seen.add(event.id);
         return true;
       });
@@ -71,17 +61,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    if (!liveOnly) return NextResponse.json(await scoreboard(league, date), { headers });
-    const days = await Promise.allSettled([scoreboard(league, date), scoreboard(league, previous)]);
-    const boards = days.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-    if (!boards.length) throw new Error('Scoreboard unavailable');
-    const events = new Map<string, FootballEvent>();
-    for (const board of boards) {
-      for (const event of board.events as FootballEvent[]) {
-        if (!events.has(event.id)) events.set(event.id, event);
-      }
-    }
-    return NextResponse.json({ ...boards[0], events: [...events.values()].filter(include) }, { headers });
+    const { board, events, partial } = await readLeague(league);
+    return NextResponse.json({ ...board, events, partial }, { headers });
   } catch {
     return NextResponse.json({ error: 'تعذّر جلب النتائج' }, { status: 502 });
   }

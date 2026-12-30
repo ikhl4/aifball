@@ -1,3 +1,4 @@
+import { finalRole } from './european-finals';
 import { archiveKey, archiveTurn } from './football-archive';
 
 // Server-only, stable, source-linked records. Match the whole request; the
@@ -101,6 +102,8 @@ export function archiveAnswer(turn:ReturnType<typeof archiveTurn>){
   if(!turn)return;
   const q=archiveKey(turn.query).replace(/ (?:مع (?:ذكر )?(?:المصادر|المراجع)|بالمصادر|والمصادر|مع المصدر)$/,'')
     .replace(/^(?:لو سمحت |ممكن )?(?:ابي |ابغي |اريد |عطني |اعطني |اعطيني |هات |عرفني |علمني |احكي لي |احك لي |تكلم |كلمني |قل لي |جب لي )?(?:عن )?/,'');
+  const historicalRole=finalRole(q,turn);
+  if(historicalRole)return historicalRole;
   const found=record(q);
   if(!found)return;
   const links=turn.refs?'\n\n'+found.evidence.map(i=>'['+refs[i][0]+']('+refs[i][1]+')').join(' · '):'';

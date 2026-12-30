@@ -99,7 +99,7 @@ function route(fetcher, now = '2026-12-31T22:30:00Z', query = 'league=ksa.1') {
   const module = { exports: {} };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   const code = ts.transpileModule(fs.readFileSync('app/api/espn/route.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
+  vm.runInNewContext(code, { module, exports: module.exports, require: id => id.includes('riyadh-fixtures') ? support('lib/riyadh-fixtures.ts') : id.includes('football-scoreboard') ? support('lib/football-scoreboard.ts') : id.includes('live-match-filters') ? support('lib/live-match-filters.ts') : ({ NextResponse: { json: (data, options) => ({ data, status: options?.status || 200 }) } }),
     fetch: fetcher, Date: Clock, Intl, URL, AbortController, AbortSignal, setTimeout, clearTimeout, console: { error() {} } });
   return date => module.exports.GET(new Request(`https://example.test/api/espn?${query}&date=${date}`));
 }
@@ -108,7 +108,8 @@ test('Riyadh date handles midnight, month and year rollover', async () => {
   const urls = [];
   const get = route(async url => { urls.push(url); return response([]); });
   for (const day of ['yesterday', 'today', 'tomorrow']) assert.equal((await get(day)).status, 200);
-  assert.ok(urls[0].includes('dates=20261231')); assert.ok(urls[1].includes('dates=20270101')); assert.ok(urls[2].includes('dates=20270102'));
+  assert.deepEqual(urls.map(url => new URL(url).searchParams.get('dates')),
+    ['20261231','20261230','20270101','20261231','20270102','20270101']);
 });
 
 test('route distinguishes invalid requests and upstream failures from no games', async () => {
@@ -133,7 +134,7 @@ test('match details retain the last success on refresh failure and abort on clos
   app.unmount(); assert.equal(signal.aborted, true);
 });
 
-test('now and today retain a match still in progress across Riyadh midnight', async () => {
+test('Now retains an ongoing match at midnight; calendar tabs are disjoint by Riyadh kickoff', async () => {
   const events = [
     { ...sample('in-progress', 'in'), date: '2026-12-31T20:00:00Z' },
     { ...sample('final', 'post'), date: '2026-12-31T19:00:00Z' },
@@ -145,7 +146,7 @@ test('now and today retain a match still in progress across Riyadh midnight', as
     if (!url.includes('/ksa.1/')) return response([]);
     return response(events.filter(event => event.date.startsWith(date === '20261231' ? '2026-12-31' : '2027-01-01')));
   }, '2026-12-31T21:15:00Z', 'league=all&grouped=1');
-  for (const [tab, ids] of [['now', ['in-progress']], ['today', ['upcoming', 'in-progress']], ['yesterday', ['in-progress', 'final']]]) {
+  for (const [tab, ids] of [['now', ['in-progress']], ['today', ['upcoming']], ['yesterday', ['in-progress', 'final']]]) {
     const result = await get(tab);
     assert.equal(result.status, 200);
     assert.equal(JSON.stringify(result.data.matches['ksa.1'].map(match => match.id)), JSON.stringify(ids));
@@ -156,6 +157,62 @@ test('extended days use Riyadh across year boundaries; reject arbitrary offsets'
   const dates=[];
   const get=route(async url=>{dates.push(new URL(url).searchParams.get('dates'));return response([])});
   for (const day of ['minus3','minus2','plus2','plus3']) assert.equal((await get(day)).status,200);
-  assert.deepEqual(dates,['20261229','20261230','20270103','20270104']);
+  assert.deepEqual(dates,['20261229','20261228','20261230','20261229','20270103','20270102','20270104','20270103']);
   assert.equal((await get('plus4')).status,400);
+});
+
+
+test('00:30 Riyadh belongs to one date, even across UTC boards and competition duplicates', async () => {
+  for (const query of ['league=ksa.1','league=all&grouped=1']) {
+    const read = route(async url => {
+      if (!/\/(ksa\.1|all)\//.test(url)) return response([]);
+      const d = new URL(url).searchParams.get('dates');
+      if (d === '20270101') return response([
+        { ...sample('late'), date:'2027-01-01T21:30Z' },
+        { ...sample('before'), date:'2027-01-01T20:59:59Z' },
+        { ...sample('bad'), date:'invalid' },
+      ]);
+      if (d !== '20261231') return response([]);
+      return response([
+        { ...sample('old','in'), date:'2026-12-31T20:59:59Z' },
+        { ...sample('zero'), date:'2026-12-31T21:00Z' },
+        { ...sample('half'), date:'2026-12-31T21:30Z' },
+        { ...sample('half'), date:'2027-01-01T00:30:00+03:00' },
+      ]);
+    });
+    for (const [day, expected] of [['yesterday',['old']],['today',['before','half','zero']],['tomorrow',['late']],['now',['old']]]) {
+      const result = await read(day);
+      const events = result.data.events ?? Object.values(result.data.matches).flat();
+      assert.deepEqual(Array.from(events,e=>e.id).sort(),expected,query+' '+day);
+    }
+  }
+});
+
+test('one unavailable provider day still returns verified fixtures with partial coverage',async()=>{
+  const read=route(async url=>{
+    if(url.includes('dates=20270101'))throw Error('down');
+    return response([{...sample('late'),date:'2026-12-31T21:30Z'}]);
+  });
+  const {data}=await read('today');
+  assert.equal(data.partial,true);
+  assert.equal(data.events[0].id,'late');
+});
+
+test('daily highlights include the previous UTC evening once, not the next Riyadh day',async()=>{
+  const loader=require('./helpers/load-ts.cjs');
+  const Clock=class extends Date { constructor(...args){super(...(args.length?args:['2027-01-01T01:55Z']));} };
+  const side=(homeAway,displayName,score)=>({homeAway,team:{displayName},score});
+  const event={id:'77',date:'2026-12-31T21:30Z',status:{type:{completed:true}},
+    competitions:[{competitors:[side('home','Night Club','2'),side('away','Test Club','1')]}]};
+  const fetch=async url=>{
+    if (url.includes('/summary?'))return Response.json({});
+    if (!url.includes('/eng.1/')) return Response.json({events:[]});
+    const key=new URL(url).searchParams.get('dates');
+    return Response.json({events:key==='20261231'?[event,event]:[{...event,id:'78',date:'2027-01-01T21:30Z'}]});
+  };
+  const {buildDailyHighlights}=loader({},{Date:Clock,fetch})('lib/daily-match-highlights');
+  const answer=await buildDailyHighlights('ملخصات مباريات اليوم',{includeVideos:false});
+  assert.equal(answer?.match(/event="77"/g)?.length,1);
+  assert.doesNotMatch(answer,/event="78"/);
+  assert.equal(await buildDailyHighlights('ملخصات مباريات أمس',{includeVideos:false}),null);
 });
