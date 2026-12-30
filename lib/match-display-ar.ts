@@ -53,6 +53,12 @@ export function matchNumberInArabic(value: string | number | null | undefined): 
     .replace(/(\p{Nd})\.(?=\p{Nd})/gu, '$1٫').replace(/%/g, '٪');
 }
 
+// Format only the displayed value: keys, numeric comparisons and provider data stay unchanged.
+export function rankingNumber(value: string | number | null | undefined, ar: boolean): string {
+  if (ar) return matchNumberInArabic(value);
+  return value == null ? '—' : String(value);
+}
+
 export function matchDateInArabic(value: string | null | undefined, time = false): string {
   if (!value || !Number.isFinite(Date.parse(value))) return 'التاريخ غير متاح';
   return new Intl.DateTimeFormat('ar-SA-u-ca-gregory', {

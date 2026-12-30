@@ -1,5 +1,5 @@
 'use client';
-import { footballDisplayName } from '../../lib/match-display-ar';
+import { rankingNumber, footballDisplayName } from '../../lib/match-display-ar';
 
 import { standingCrests } from '../../lib/standing-crests';
 
@@ -506,17 +506,6 @@ function normalizeResponse(
   };
 }
 
-function displayNumber(value: number | null): string {
-  return value === null ? '—' : String(value);
-}
-
-function displayDifference(
-  value: number | null
-): string {
-  if (value === null) return '—';
-  return value > 0 ? `+${value}` : String(value);
-}
-
 function formatSeason(
   season: string | null,
   fallback: string,
@@ -618,7 +607,7 @@ function displayGroupName(
   const trimmed = name.trim();
 
   if (lang === 'ar') {
-    return GROUP_NAMES_AR[trimmed] || footballGroupInArabic(trimmed);
+    return rankingNumber(GROUP_NAMES_AR[trimmed] || footballGroupInArabic(trimmed), true);
   }
 
   return GROUP_NAMES_EN[trimmed] || trimmed;
@@ -634,6 +623,9 @@ export default function LeagueDashboard({
 }: LeagueDashboardProps) {
   const t = UI[lang];
   const isArabic = lang === 'ar';
+  const displayNumber = (value: number | null) => rankingNumber(value, isArabic);
+  const displayDifference = (value: number | null) =>
+    value !== null && value > 0 ? '+' + displayNumber(value) : displayNumber(value);
 
   const [result, setResult] =
     useState<StandingsResult | null>(null);
@@ -800,7 +792,7 @@ export default function LeagueDashboard({
     }
 
     return date.toLocaleTimeString(
-      isArabic ? 'ar-SA' : 'en-GB',
+      isArabic ? 'ar-SA-u-nu-arab' : 'en-GB',
       {
         hour: '2-digit',
         minute: '2-digit',
@@ -902,7 +894,7 @@ export default function LeagueDashboard({
 
               <p className="text-xs text-gray-500 mt-1">
                 {t.standings} • {t.season}{' '}
-                <bdi dir="ltr">{displayedSeason}</bdi>
+                <bdi dir="ltr">{rankingNumber(displayedSeason, isArabic)}</bdi>
               </p>
             </div>
           </div>

@@ -1,4 +1,5 @@
 'use client';
+import { rankingNumber } from '../../lib/match-display-ar';
 import FootballTeamBadge from './FootballTeamBadge';
 import {useEffect,useState} from 'react';
 import {calendarYear,nextGame,type Schedule,type Fixture,type Side} from '../../lib/league-fixtures';
@@ -28,7 +29,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
     {error?<>{t('تعذّر تحميل المباريات.','Fixtures unavailable.')} <button type="button" className="underline" onClick={()=>setReload(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></>:t('جارٍ جلب مباريات الدوري…','Loading fixtures…')}</div>;
   const now=Date.now();
   const dayKey=(g:Fixture)=>new Date(g.time+10800000).toISOString().slice(0,10);
-  const fmt=(time:number,opts:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(ar?'ar-SA-u-ca-gregory':'en-GB',{...opts,timeZone:'Asia/Riyadh'}).format(time);
+  const fmt=(time:number,opts:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(ar?'ar-SA-u-ca-gregory-nu-arab':'en-GB',{...opts,timeZone:'Asia/Riyadh'}).format(time);
   const dateLabel=(g:Fixture)=>fmt(g.time,{weekday:'long',day:'numeric',month:'long'});
   const labels=new Map(data.games.flatMap(g=>[g.home,g.away]).map(s=>[s.name,s.arabic] as const));
   const name=(s:string)=>ar?labels.get(s)||footballNameInArabic(s)||s:s;
@@ -44,7 +45,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   const active=keys.includes(chosen)?chosen:key(next);
   const index=keys.indexOf(active);
   const group=games.filter(g=>key(g)===active);
-  const label=(k:string)=>rounds&&!/^\d{4}-/.test(k)?t('الجولة ','Round ')+k:dateLabel(games.find(g=>key(g)===k)!);
+  const label=(k:string)=>rounds&&!/^\d{4}-/.test(k)?t('الجولة ','Round ')+rankingNumber(k,ar):dateLabel(games.find(g=>key(g)===k)!);
   const upcoming=next.time>=now||next.state==='live';
   const heading=next.state==='live'?t('مباشر الآن','Live now'):upcoming?t('المباراة القادمة','Next match'):t('آخر مباراة متاحة','Last available match');
   const field='min-w-0 rounded-xl border border-emerald-600/30 px-2 py-2 font-bold text-xs '+(dark?'bg-[#192823]':'bg-white');
@@ -61,7 +62,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
     return <div key={g.id} className="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-1 py-3 px-2 border-t border-emerald-600/15">
       {side(g.home,true)}
       <div className="text-center">
-        <bdi dir="ltr" className="font-bold tabular-nums text-sm">{g.score||(!status?fmt(g.time,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'')}</bdi>
+        <bdi dir="ltr" className="font-bold tabular-nums text-sm">{g.score?rankingNumber(g.score,ar):(!status?fmt(g.time,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'')}</bdi>
         {status&&<div className={'text-[10px] '+(g.state==='live'?'text-emerald-500':'opacity-70')}>{status}</div>}
       </div>
       {side(g.away,false)}
@@ -69,7 +70,7 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
   }
   return <section className={shell}>
     <div className="flex items-center justify-between gap-2 px-3 py-2">
-      <div className="font-bold text-xs">{compact?(rounds&&next.round!==null&&upcoming&&next.state!=='live'?t('الجولة القادمة','Next round')+' · '+active:heading+(rounds?' · '+label(active):'')):t('مباريات الدوري','League matches')}</div>
+      <div className="font-bold text-xs">{compact?(rounds&&next.round!==null&&upcoming&&next.state!=='live'?t('الجولة القادمة','Next round')+' · '+rankingNumber(active,ar):heading+(rounds?' · '+label(active):'')):t('مباريات الدوري','League matches')}</div>
       {compact?<button type="button" className="rounded-lg bg-emerald-700 text-white px-3 py-2 text-xs font-bold" onClick={open}>{rounds?t('عرض الجولة','View round'):t('كل المباريات','All matches')}</button>:
       <button type="button" className="text-xs font-bold underline underline-offset-4" onClick={()=>{setClub('');choose('');setMode('round')}}>{upcoming&&numbered&&next.round!==null?t('الجولة القادمة','Next round'):heading}</button>}
     </div>
@@ -91,11 +92,11 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
       {!numbered&&<p className="text-xs opacity-75">{t('أرقام الجولات غير متاحة من المصدر. المباريات مرتبة حسب التاريخ.','Round numbers unavailable. Showing match dates.')}</p>}
     </div>}
     {data.partial&&<p className="px-3 text-xs">{t('التغطية جزئية وقد تنقص بعض المباريات أو الجولات.','Partial coverage. Some matches or rounds may be missing.')}</p>}
-    {data.snapshot&&<p className="px-3 pb-2 text-[11px] opacity-75">{t('جدول محفوظ في 26 ديسمبر 2026 · المواعيد قابلة للتغيير','Saved 26 Dec 2026 · Dates subject to change')}</p>}
+    {data.snapshot&&<p className="px-3 pb-2 text-[11px] opacity-75">{t('جدول محفوظ في ٢٦ ديسمبر ٢٠٢٦ · المواعيد قابلة للتغيير','Saved 26 Dec 2026 · Dates subject to change')}</p>}
     <div aria-live="polite">{(compact?[next]:group).map((g,i)=><div key={g.id}>
       {(i===0||dayKey(group[i-1])!==dayKey(g))&&<div className="bg-emerald-600/10 text-xs font-bold px-3 py-2">{dateLabel(g)}</div>}
       {row(g)}
     </div>)}</div>
-    <div className="px-3 pb-2 text-[11px] opacity-75">{t('توقيت الرياض','Riyadh time')} · <bdi>{data.source} · {data.season}{!calendarYear(league)&&'/'+String(data.season+1).slice(-2)}</bdi></div>
+    <div className="px-3 pb-2 text-[11px] opacity-75">{t('توقيت الرياض','Riyadh time')} · <bdi dir="ltr">{data.source} · {rankingNumber(data.season,ar)}{!calendarYear(league)&&'/'+rankingNumber(String(data.season+1).slice(-2),ar)}</bdi></div>
   </section>;
 }

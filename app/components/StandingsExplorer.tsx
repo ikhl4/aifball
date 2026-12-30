@@ -1,5 +1,5 @@
 'use client';
-import { footballDisplayName, matchNameInArabic } from '../../lib/match-display-ar';
+import { rankingNumber, footballDisplayName, matchNameInArabic } from '../../lib/match-display-ar';
 
 import { useEffect, useState } from 'react';
 import { COMPETITIONS } from '../../lib/competitions';
@@ -99,7 +99,7 @@ function RetryLeaders({seconds, ar, onRetry}:{seconds:number; ar:boolean; onRetr
   }, [seconds]);
   return <button type="button" disabled={remaining > 0} onClick={onRetry}
     className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-70">
-    {remaining ? (ar ? `أعد المحاولة بعد ${remaining} ث` : `Retry in ${remaining}s`) : (ar ? 'إعادة المحاولة' : 'Try again')}
+    {remaining ? (ar ? `أعد المحاولة بعد ${rankingNumber(remaining, ar)} ث` : `Retry in ${remaining}s`) : (ar ? 'إعادة المحاولة' : 'Try again')}
   </button>;
 }
 
@@ -130,7 +130,7 @@ function PlayerRanking({league, kind, language, isDark, showAttribution}: {
     <section className={`overflow-hidden rounded-xl border ${isDark?'border-emerald-800 bg-[#11251b]':'border-emerald-200 bg-white'}`}>
       <header className="flex items-center justify-between gap-2 p-3">
         <h2 className="text-sm font-extrabold">{kind==='goals'?t('ترتيب الهدافين','Top scorers'):t('ترتيب صناع اللعب','Top assists')}</h2>
-        {showAttribution && <span className="text-xs opacity-60">{board.status === 'ready' && board.source + ' · ' + board.season}</span>}
+        {showAttribution && <span className="text-xs opacity-60">{board.status === 'ready' && board.source + ' · ' + rankingNumber(board.season, language === 'ar')}</span>}
       </header>
       {board.status==='loading' && <p role="status" className="p-3 text-sm">{t('جارٍ جلب الأرقام الموثقة…','Loading verified statistics…')}</p>}
       {board.status !== 'ready' && board.status !== 'loading' && (
@@ -155,11 +155,11 @@ function PlayerRanking({league, kind, language, isDark, showAttribution}: {
       )}
       {board.status==='ready' && <>
         {(showAll?leaders:leaders.slice(0,5)).map((player,index) => <div key={player.id} className="flex items-center gap-2 border-t border-emerald-700/15 px-2 py-2">
-          <bdi className="w-5 shrink-0 text-center text-xs font-extrabold text-emerald-500">{index+1}</bdi>
+          <bdi className="w-5 shrink-0 text-center text-xs font-extrabold text-emerald-500">{rankingNumber(index+1, language === 'ar')}</bdi>
           <RankingMedia key={[player.id,player.photo,player.logo].join(':')} name={player.name} photo={player.photo} logo={officialClubBadge(player.team) ?? player.logo}
             alternateLogo={officialClubBadge(player.team) ? player.logo : espnAlternate(player.logo)}/>
           <div className="min-w-0 flex-1"><bdi dir="auto" className="block truncate text-xs font-bold">{language === 'ar' ? matchNameInArabic(player.name) : player.name}</bdi><bdi dir="auto" className="block truncate text-[11px] opacity-60">{language === 'ar' ? footballDisplayName(player.team,'ar') : player.team}</bdi></div>
-          <bdi className="min-w-7 text-center text-sm font-extrabold">{player.value}</bdi>
+          <bdi className="min-w-7 text-center text-sm font-extrabold">{rankingNumber(player.value, language === 'ar')}</bdi>
         </div>)}
         {leaders.length>5 && <button type="button" onClick={()=>setShowAll(!showAll)} className="w-full border-t border-emerald-700/15 px-3 py-2 text-xs font-bold text-emerald-500">
           {showAll?t('عرض أقل','Show fewer'):t('عرض الترتيب كامل','Show full ranking')}
