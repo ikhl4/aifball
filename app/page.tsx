@@ -94,12 +94,6 @@ interface AttachedFile {
   url: string;
 }
 
-interface SuggestionCard {
-  question: string;
-  tag: string;
-  icon: string;
-}
-
 const STORAGE_KEY = 'aifball_chat_history_v12';
 const THEME_KEY = 'aifball_theme';
 type ThemePreference = 'system' | 'light' | 'dark';
@@ -109,55 +103,6 @@ const GREETING =
 
 const LEAGUES: Record<string, string> = Object.fromEntries(Object.entries(COMPETITIONS).map(([code, item]) => [code, item.ar]));
 const LEAGUES_EN: Record<string, string> = Object.fromEntries(Object.entries(COMPETITIONS).map(([code, item]) => [code, item.en]));
-
-const DISCOVERY_QUESTIONS: SuggestionCard[] = [
-  { question: 'عطني لاعب لعب في ٣ أندية فقط', tag: 'مسيرة لاعب', icon: 'pitch' },
-  { question: 'من لعب للهلال والاتحاد والشباب؟', tag: 'الكرة السعودية', icon: 'search' },
-  { question: 'عطني ٣ لاعبين لعبوا في ٥ أندية لكل لاعب', tag: 'تحدي الأسماء', icon: 'activity' },
-  { question: 'ركضت ٥ كم في ٢٥ دقيقة، كم البيس؟', tag: 'الجري', icon: 'activity' },
-  { question: 'كيف نقيس جودة صناعة الفرص باستخدام xG وxA والتمريرات التقدمية؟', tag: 'الإحصاء المتقدم', icon: 'chart' },
-  { question: 'كيف تبني الأندية استراتيجية انتقالات مستدامة فنيًا وماليًا؟', tag: 'الإدارة الرياضية', icon: 'briefcase' },
-  { question: 'كيف تطورت الأدوار التكتيكية للاعبي الوسط عبر تاريخ كرة القدم؟', tag: 'التاريخ الكروي', icon: 'history' },
-  { question: 'كيف نحلل البناء من الخلف أمام الضغط العالي؟', tag: 'التحليل التكتيكي', icon: 'network' },
-  { question: 'كيف تختلف نماذج ملكية الأندية والحوكمة الرياضية حول العالم؟', tag: 'حوكمة الأندية', icon: 'pitch' },
-  { question: 'كيف نقارن بين لاعبين في أدوار مختلفة باستخدام إحصائيات لكل 90 دقيقة؟', tag: 'مقارنة اللاعبين', icon: 'chart' },
-  { question: 'كيف تطورت المدارس التكتيكية في الكرة السعودية والخليجية؟', tag: 'الكرة العربية', icon: 'globe' },
-  { question: 'ما الفرق بين الاستحواذ الفعّال والاستحواذ السلبي؟', tag: 'تحليل الأداء', icon: 'chart' },
-  { question: 'كيف تُدار أكاديمية كرة قدم من الناحية الفنية والإدارية؟', tag: 'تطوير الأكاديميات', icon: 'cap' },
-  { question: 'كيف نقارن القيمة السوقية للاعب بقيمته الفنية؟', tag: 'اقتصاد كرة القدم', icon: 'chart' },
-  { question: 'كيف يؤثر تغيير الرسم التكتيكي أثناء المباراة على توزيع المساحات؟', tag: 'المرونة التكتيكية', icon: 'pitch' },
-  { question: 'كيف تصمم هيكلًا يجمع المدير الرياضي والمدرب والكشافين؟', tag: 'الهياكل الرياضية', icon: 'network' },
-  { question: 'ما المعايير الفنية لتقييم حراس المرمى الحديثة؟', tag: 'تحليل المراكز', icon: 'shield' },
-  { question: 'كيف نحلل الركلات الثابتة ونقيس تأثيرها على إنتاج الفرص؟', tag: 'الكرات الثابتة', icon: 'target' },
-  { question: 'كيف تبني الأندية نموذجًا لاتخاذ قرارات التعاقد بناءً على المخاطر؟', tag: 'صناعة القرار', icon: 'clipboard' },
-  { question: 'كيف يمكن استخدام الذكاء الاصطناعي لتطوير التدريب الرياضي؟', tag: 'التقنيات الرياضية', icon: 'network' },
-];
-
-const CARDS_PER_PAGE = 4;
-const DISCOVERY_INTERVAL = 15000;
-
-const englishDiscoveryQuestions: SuggestionCard[][] = [
-  [
-    { question: 'Name a player who played for exactly three clubs', tag: 'Player careers', icon: 'pitch' },
-    { question: 'Who played for Al Hilal, Al Ittihad and Al Shabab?', tag: 'Saudi football', icon: 'activity' },
-    { question: 'Name three players who played for five clubs each', tag: 'Football trivia', icon: 'activity' },
-    { question: 'I ran 5 km in 25 minutes. What is my pace?', tag: 'Running', icon: 'activity' },
-  ],
-  [
-    { question: 'How do teams create overloads in midfield?', tag: 'Tactics', icon: 'pitch' },
-    { question: 'How has the role of the full-back evolved?', tag: 'Football history', icon: 'pitch' },
-    { question: 'What should a scouting report include?', tag: 'Scouting', icon: 'activity' },
-    { question: 'What does expected goals tell us about a match?', tag: 'Analytics', icon: 'chart' },
-  ],
-];
-
-function getDiscoveryQuestions(page: number): SuggestionCard[] {
-  const start = (page * CARDS_PER_PAGE) % DISCOVERY_QUESTIONS.length;
-  return Array.from(
-    { length: CARDS_PER_PAGE },
-    (_, index) => DISCOVERY_QUESTIONS[(start + index) % DISCOVERY_QUESTIONS.length]
-  );
-}
 
 function detectLanguage(query?: string): Language {
   if (!query?.trim()) return 'ar';
@@ -1026,7 +971,6 @@ export default function FootPlayChat() {
     return () => window.clearTimeout(timer);
   }, []);
   const [showStandings, setShowStandings] = useState(false);
-  const [discoveryPage, setDiscoveryPage] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const followTail = useRef(true);
@@ -1167,15 +1111,6 @@ export default function FootPlayChat() {
   }, [pollDurableJob, authLoaded, user?.id]);
 
 
-  const suggestionCards = language === 'ar' ? getDiscoveryQuestions(discoveryPage) : englishDiscoveryQuestions[discoveryPage % englishDiscoveryQuestions.length];
-
-  const exploreMore = useCallback(() => {
-    setDiscoveryPage((previous) =>
-      (previous + 1) %
-      Math.ceil(DISCOVERY_QUESTIONS.length / CARDS_PER_PAGE)
-    );
-  }, []);
-
   const requestDirectHighlight = async (match: {home:string;away:string;date:string;competition:string;display:string;status:'final'|'live'|'scheduled'}) => {
     if (loading) return;
     const id = currentSessionId || `${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
@@ -1239,13 +1174,6 @@ export default function FootPlayChat() {
   }, []);
 
   useEffect(() => {
-    if (messages.length > 0) return;
-
-    const interval = window.setInterval(exploreMore, DISCOVERY_INTERVAL);
-    return () => window.clearInterval(interval);
-  }, [messages.length, exploreMore]);
-
-  useEffect(() => {
     if (!loading) setReplyStage('start');
   }, [loading]);
 
@@ -1300,7 +1228,6 @@ export default function FootPlayChat() {
     setConversationId('');
     setCurrentSessionId('');
     setInput('');
-    setDiscoveryPage(0);
 
     setAttachedFiles((previous) => {
       previous.forEach((item) => URL.revokeObjectURL(item.url));
@@ -2268,69 +2195,11 @@ export default function FootPlayChat() {
               </section>
             )}
 
-            <div className="my-4 w-full space-y-1 text-center sm:my-5">
-              <p className={isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold'}>{t('الله حيه', 'Welcome!')}</p>
+            <div className="mt-8 mb-4 w-full space-y-2 text-center sm:mt-10">
+              <p className={isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold'}>{t('الله حيه', 'Welcome!')} <span aria-hidden='true'>⚽</span></p>
               <h2 className={`text-[clamp(0.875rem,4.45vw,1.25rem)] font-bold leading-relaxed sm:text-2xl ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
                 {t('ماذا تريد ان تعرف عن كرة القدم والرياضه ؟', 'What would you like to know about football and sports?')}
               </h2>
-            </div>
-
-            {/* بطاقات أسئلة الاستكشاف التفاعلية */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full">
-              {suggestionCards.map((card, index) => (
-                <button
-                  type="button"
-                  key={`${discoveryPage}-${index}`}
-                  disabled={loading}
-                  onClick={() => { void sendMessage(card.question); }}
-                  aria-label={`${card.tag}: ${card.question}`}
-                  className={`flex flex-col justify-between text-start p-3 sm:p-4 rounded-2xl border backdrop-blur-[6px] min-h-[112px] sm:min-h-[126px] transition-all duration-500 cursor-pointer hover:border-emerald-400/60 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-wait disabled:opacity-60 ${
-                    isDarkMode
-                      ? 'bg-emerald-950/45 backdrop-blur-xl border-emerald-500/40 text-white shadow-md'
-                      : 'bg-white/35 border-white/55 text-gray-950 shadow-sm'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-lg sm:text-xl leading-none">
-                      <AppIcon name={card.icon} size={22}/>
-                    </span>
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-bold ${
-                        isDarkMode ? 'text-emerald-300/65' : 'text-emerald-800/65'
-                      }`}
-                    >
-                      {card.tag}
-                    </span>
-                  </div>
-
-                  <p className={`mt-3 text-[11px] sm:text-sm font-bold leading-[1.8] line-clamp-3 ${isDarkMode ? "text-white/65" : "text-gray-950/65"}`}>
-                    {card.question}
-                  </p>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between gap-3 mt-4 px-1">
-              <span
-                className={`text-[10px] sm:text-xs ${
-                  isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                }`}
-              >
-                {t('استكشف مجالات المعرفة الرياضية', 'Explore football topics')}
-              </span>
-
-              <button
-                type="button"
-                onClick={exploreMore}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition ${
-                  isDarkMode
-                    ? 'bg-emerald-900/45 backdrop-blur-xl border-emerald-400 text-white hover:bg-emerald-950/60'
-                    : 'bg-white/65 border-emerald-700/20 text-emerald-800 hover:bg-emerald-950/50 backdrop-blur-xl'
-                }`}
-              >
-                <AppIcon name="refresh" size={16}/>
-                <span>{t('استكشف المزيد', 'Explore more')}</span>
-              </button>
             </div>
           </div>
         ) : (
