@@ -2158,45 +2158,47 @@ export default function FootPlayChat() {
           followTail.current=el.scrollHeight-el.scrollTop-el.clientHeight<72;
         }} className="flex-1 min-w-0 overflow-y-auto px-2 sm:px-8 py-3 sm:py-6 max-w-4xl w-full mx-auto flex flex-col relative z-10 custom-scrollbar">
         {messages.length === 0 ? (
-          <div className="flex-1 flex flex-col justify-center my-auto py-2" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
-            <div className="text-start space-y-3 mb-5 px-1">
-              <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold tracking-widest uppercase pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
-                <AppIcon name="pitch"/>
-                <span>HOME OF FOOTBALL</span>
+          <div className="grid h-full shrink-0 grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)]" style={{ fontFamily: "var(--font-thmanyah), sans-serif" }}>
+            <div className="self-start">
+              <div className="text-start space-y-1 mb-3 px-1">
+                <div className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold pb-1 border-b-2 border-emerald-500/40 ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                  <AppIcon name="pitch"/>
+                  <span>{t('بيت كرة القدم', 'HOME OF FOOTBALL')}</span>
+                </div>
+
+                <p
+                  className={`text-sm sm:text-base leading-relaxed max-w-2xl ${
+                    isDarkMode ? 'text-gray-100' : 'text-gray-800'
+                  }`}
+                >
+                  {t('من الرياض إلى العالم', 'From Riyadh to the World')}
+                </p>
               </div>
 
-              <p
-                className={`text-sm sm:text-base leading-relaxed max-w-2xl ${
-                  isDarkMode ? 'text-gray-100' : 'text-gray-800'
-                }`}
-              >
-                <span dir="ltr">From Riyadh to The World</span>
-              </p>
+              <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="grid grid-cols-4 gap-2">
+                {[
+                  { title: t('إضافة التطبيق للرئيسية', 'Install app'), icon: 'plus', install: true },
+                  { title: t('الأكاديمية التدريبية', 'Training academy'), icon: 'activity', href: '/academy' },
+                  { title: 'FC 27', icon: 'pitch', href: 'https://www.futbin.com/' },
+                  { title: t('ملخصات المباريات', 'Match highlights'), icon: 'pitch', highlights: true },
+                ].map(item => {
+                  const style = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-emerald-300/35 p-2 text-center text-[10px] font-bold backdrop-blur-md transition focus-visible:outline focus-visible:outline-emerald-600 sm:text-sm' + (isDarkMode ? ' bg-emerald-900/45 backdrop-blur-xl text-white hover:bg-emerald-950/45' : ' bg-white/60 text-gray-900 hover:bg-emerald-950/50 backdrop-blur-xl');
+                  const label = <>{item.href ? <svg aria-hidden="true" width="27" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}><path d="M7 7h10a4 4 0 0 1 4 3l1 5a2 2 0 0 1-3 2l-3-3H8l-3 3a2 2 0 0 1-3-2l1-5a4 4 0 0 1 4-3Z"/><path d="M7 9v4m-2-2h4m7-1h.01m3 2h.01"/></svg> : <AppIcon name={item.icon} size={23} className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}/>}<span>{item.title}</span></>;
+                  return item.href ? <a key={item.title} href={item.href} className={style}>{label}</a> :
+                    <button key={item.title} type="button" className={style} onClick={() => { if (item.install) setShowInstallHelp(open => !open); else if (item.highlights) setShowHighlightsPicker(true);  }}>{label}</button>;
+                })}
+              </nav>
+              {showInstallHelp && (
+                <section className={`mb-4 rounded-xl border border-emerald-500/30 p-3 text-sm leading-7 ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl text-white' : 'bg-white text-gray-900'}`}>
+                  <p>{t('آيفون: من سفاري اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.', 'iPhone: in Safari, tap Share, then Add to Home Screen.')}</p>
+                  <p>{t('أندرويد: من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.', 'Android: open the browser menu and select Install app or Add to Home Screen.')}</p>
+                  <button type="button" onClick={() => setShowInstallHelp(false)} className="underline">{t('إغلاق', 'Close')}</button>
+                </section>
+              )}
             </div>
 
-            <nav aria-label={t('اختصارات فوتبلاي', 'AiFBall shortcuts')} className="grid grid-cols-4 gap-2">
-              {[
-                { title: t('إضافة التطبيق للرئيسية', 'Install app'), icon: 'plus', install: true },
-                { title: t('الأكاديمية التدريبية', 'Training academy'), icon: 'activity', href: '/academy' },
-                { title: 'FC 27', icon: 'pitch', href: 'https://www.futbin.com/' },
-                { title: t('ملخصات المباريات', 'Match highlights'), icon: 'pitch', highlights: true },
-              ].map(item => {
-                const style = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-emerald-300/35 p-2 text-center text-[10px] font-bold backdrop-blur-md transition focus-visible:outline focus-visible:outline-emerald-600 sm:text-sm' + (isDarkMode ? ' bg-emerald-900/45 backdrop-blur-xl text-white hover:bg-emerald-950/45' : ' bg-white/60 text-gray-900 hover:bg-emerald-950/50 backdrop-blur-xl');
-                const label = <>{item.href ? <svg aria-hidden="true" width="27" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}><path d="M7 7h10a4 4 0 0 1 4 3l1 5a2 2 0 0 1-3 2l-3-3H8l-3 3a2 2 0 0 1-3-2l1-5a4 4 0 0 1 4-3Z"/><path d="M7 9v4m-2-2h4m7-1h.01m3 2h.01"/></svg> : <AppIcon name={item.icon} size={23} className={isDarkMode ? "text-emerald-300" : "text-emerald-800"}/>}<span>{item.title}</span></>;
-                return item.href ? <a key={item.title} href={item.href} className={style}>{label}</a> :
-                  <button key={item.title} type="button" className={style} onClick={() => { if (item.install) setShowInstallHelp(open => !open); else if (item.highlights) setShowHighlightsPicker(true);  }}>{label}</button>;
-              })}
-            </nav>
-            {showInstallHelp && (
-              <section className={`mb-4 rounded-xl border border-emerald-500/30 p-3 text-sm leading-7 ${isDarkMode ? 'bg-emerald-950/60 backdrop-blur-xl text-white' : 'bg-white text-gray-900'}`}>
-                <p>{t('آيفون: من سفاري اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.', 'iPhone: in Safari, tap Share, then Add to Home Screen.')}</p>
-                <p>{t('أندرويد: من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.', 'Android: open the browser menu and select Install app or Add to Home Screen.')}</p>
-                <button type="button" onClick={() => setShowInstallHelp(false)} className="underline">{t('إغلاق', 'Close')}</button>
-              </section>
-            )}
-
-            <div className="mt-8 mb-4 w-full space-y-2 text-center sm:mt-10">
-              <p className={isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold'}>{t('الله حيه', 'Welcome!')} <span aria-hidden='true'>⚽</span></p>
+            <div className="pt-[clamp(1rem,calc(50dvh-14rem),5rem)] w-full space-y-2 text-center">
+              <p className={isDarkMode ? 'text-emerald-300 font-bold text-xl sm:text-2xl' : 'text-emerald-700 font-bold text-xl sm:text-2xl'}>{t('الله حيه', 'Welcome!')} <span aria-hidden='true'>⚽</span></p>
               <h2 className={`text-[clamp(0.875rem,4.45vw,1.25rem)] font-bold leading-relaxed sm:text-2xl ${isDarkMode ? 'text-white' : 'text-emerald-950'}`}>
                 {t('ماذا تريد ان تعرف عن كرة القدم والرياضه ؟', 'What would you like to know about football and sports?')}
               </h2>
