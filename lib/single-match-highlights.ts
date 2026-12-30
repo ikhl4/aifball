@@ -1,3 +1,4 @@
+import { providerDays, kickoffDay } from './riyadh-fixtures';
 import { findHighlightVideo } from './highlight-video';
 import { footballNameInArabic, teamSearchNames } from './football-names-ar';
 import { isDailyHighlightsRequest } from './daily-match-highlights';
@@ -56,12 +57,15 @@ export async function buildSingleMatchHighlights(query: string, signal?: AbortSi
   for(let round=0;round<rounds;round++){
    const windowEnd=explicitDate?end:new Date(latest.getTime()-round*60*86400000).toISOString().slice(0,10);
    const windowStart=explicitDate?start:new Date(latest.getTime()-(round+1)*60*86400000).toISOString().slice(0,10);
-   const windowDates=windowStart===windowEnd?windowStart.replace(/-/g,''):windowStart.replace(/-/g,'')+'-'+windowEnd.replace(/-/g,'');
-   const results=await Promise.allSettled(leagues.map(async ([league,competition])=>({league,competition,raw:await get(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${windowDates}`)})));
+   const windows = windowStart === windowEnd ? providerDays(windowStart)
+     : [windowStart.replace(/-/g,'')+'-'+windowEnd.replace(/-/g,'')];
+   const results=await Promise.allSettled(leagues.flatMap(([league,competition])=>windows.map(async dates=>({
+     league,competition,raw:await get(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${dates}`)
+   }))));
    for(const r of results){if(r.status!=='fulfilled')continue;for(const event of r.value.raw.events||[]){
     const c=event.competitions?.[0], home=c?.competitors?.find((t:any)=>t.homeAway==='home'),away=c?.competitors?.find((t:any)=>t.homeAway==='away');
     if(!event.status?.type?.completed||!/^\d{1,12}$/.test(event.id)||!home?.team?.displayName||!away?.team?.displayName||!/^\d+$/.test(String(home.score))||!/^\d+$/.test(String(away.score)))continue;
-    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date(event.date));if(date<windowStart||date>windowEnd)continue;
+    const date=kickoffDay(event.date);if(!date||date<windowStart||date>windowEnd)continue;
     if(teamMentioned(query,home.team.displayName)&&teamMentioned(query,away.team.displayName))candidates.push({event,home,away,date,league:r.value.league,competition:r.value.competition});
    }}
    if(candidates.length)break;

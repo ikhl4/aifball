@@ -1,3 +1,4 @@
+import { dayFixtures, providerDays } from './riyadh-fixtures';
 import { findHighlightVideo } from './highlight-video';
 type EspnCompetitor = {
   homeAway?: string;
@@ -43,11 +44,6 @@ function normalize(value: string): string {
     .replace(/[\u0300-\u036f\u064b-\u065f\u0670ـ]/g, '')
     .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
-function dateInRiyadh(value: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date(value));
 }
 function targetDate(query: string, now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -102,7 +98,7 @@ async function fetchJson(url: string, timeoutMs = 10000): Promise<any> {
   }
 }
 async function getScoreboard(slug: string, date: string): Promise<EspnEvent[]> {
-  const data = await fetchJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${date.replace(/-/g, '')}`);
+  const data = await fetchJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${date}&limit=300`);
   return Array.isArray(data?.events) ? data.events : [];
 }
 async function getEventSummary(slug: string, id: string): Promise<any> {
@@ -125,19 +121,23 @@ export function isDailyHighlightsRequest(query: string): boolean {
 export async function buildDailyHighlights(query: string, { includeVideos = true } = {}): Promise<string | null> {
   if (!isDailyHighlightsRequest(query)) return null;
   const date = targetDate(query);
-  const dateKey = date.replace(/-/g, '');
-  const lists = await Promise.allSettled(COMPETITIONS.map(item => getScoreboard(item.slug, dateKey)));
+  const days = providerDays(date);
+  const lists = await Promise.all(COMPETITIONS.map(async item => {
+    const boards = await Promise.allSettled(days.map(key => getScoreboard(item.slug, key)));
+    return dayFixtures(boards.flatMap(r => r.status === 'fulfilled' ? r.value : []), date);
+  }));
+  const seen = new Set<string>();
   const matches: Match[] = [];
   lists.forEach((result, index) => {
-    if (result.status !== 'fulfilled') return;
     const competition = COMPETITIONS[index];
-    for (const event of result.value) {
+    for (const event of result) {
       const eventStatus = event?.status?.type || event?.competitions?.[0]?.status?.type;
-      if (!event?.id || !eventStatus?.completed || (event.date && dateInRiyadh(event.date) !== date)) continue;
+      if (!event.id || !eventStatus?.completed || seen.has(event.id)) continue;
       const { home, away } = eventTeams(event);
       const homeName = home?.team?.displayName || home?.team?.name;
       const awayName = away?.team?.displayName || away?.team?.name;
       if (!homeName || !awayName || home?.score == null || away?.score == null) continue;
+      seen.add(event.id);
       matches.push({
         league: competition.slug, leagueName: competition.name, date,
         home: homeName, away: awayName, homeScore: String(home.score), awayScore: String(away.score),

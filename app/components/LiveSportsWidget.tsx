@@ -28,9 +28,9 @@ export default function LiveSportsWidget({ league = 'ksa.1', isDark = true, date
         });
         const result = await res.json();
         if (!res.ok || !Array.isArray(result?.events)) throw new Error('فشل جلب البيانات من ESPN');
-        if (active) { setMatches(result.events); setError(null); }
+        if (active) { setMatches(result.events); setError(result.partial ? 'تعذّر جلب جزء من الجدول. ستتم إعادة المحاولة تلقائيًا.' : null); }
       } catch (err: unknown) {
-        if (active) setError(err instanceof Error ? err.message : 'فشل جلب البيانات');
+        if (active) setError('تعذّر التحديث. ستتم إعادة المحاولة تلقائيًا.');
       } finally {
         if (active) setLoading(false);
         pending = false;
@@ -76,7 +76,7 @@ export default function LiveSportsWidget({ league = 'ksa.1', isDark = true, date
         </span>
       </div>
 
-      {error && <p role="alert" className="px-4 pt-3 text-xs text-amber-600">تعذّر التحديث؛ النتائج المعروضة من آخر جلب ناجح. ستتم إعادة المحاولة تلقائياً.</p>}
+      {error && <p role="alert" className="px-4 pt-3 text-xs text-amber-600">{error}</p>}
       <p className="px-4 pt-3 text-xs text-gray-500">المواعيد بتوقيت الرياض · تحديث تلقائي كل دقيقة</p>
       <div className="p-2 sm:p-4 space-y-2 sm:space-y-3">
         {matches.map((event: any) => {
