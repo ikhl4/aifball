@@ -59,3 +59,13 @@ test('a coalesced answer advances progressively, preserving emphasis, header, di
   assert.equal(nextReplyFrame('خطأ سابق',target),target);
   assert.equal(nextReplyFrame('', '<aifball-player name="اسم لاعب" />'),'<aifball-player name="اسم لاعب" />');
 });
+
+test('competition answers hide the whole trailing attribution unless requested',()=>{
+ const {finalAnswer}=load()('lib/final-results');
+ for(const [q,lang] of [['مين بطل يورو 2024؟','ar'],['Who won the 2022 World Cup?','en']]){
+   const answer=finalAnswer(q,lang);
+   assert.doesNotMatch(visibleAnswer(answer,q),/المصدر|UEFA|Source|·\s*$/i);
+   assert.equal(visibleAnswer(answer,'مع المصدر'),answer);
+ }
+ assert.equal(visibleAnswer('دوري روشن · 2026/27 · المصدر ESPN'),'دوري روشن · 2026/27');
+});

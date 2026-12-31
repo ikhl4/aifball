@@ -21,6 +21,8 @@ function plainLine(line:string, live:boolean):string {
     line=line.replace(/!?\[[^\]\n]{0,240}(?:\](?:\([^)]*)?)?$|(?:^|\s)(?:h|ht|htt|https?:?\/?\/?)$/i,'');
     line=line.replace(/(?:^|[،,\s])\s*(?:وفق(?:ً?ا)?|بحسب|حسب|according to)(?:\s+|$)(?:(?:تقرير|موقع|منصة|بيانات)\s+)?[\w .-]{0,40}$/i,'');
   }
+  // Strip only the generated citation suffix. Preserve competition, stage and season.
+  line=line.replace(/\s*·\s*(?:\[(?:المصدر|source)\s*·\s*(?:UEFA|ESPN)\]\(https?:\/\/[^\s)]+\)|المصدر\s+(?:ESPN|FotMob|API-Football|SAFF))\s*$/i,'');
   if(sourceHeading.test(line)){
     // Never take a dot in a hostname for the end of an attribution.
     line=line.replace(sourceHeading,'').replace(/^[^،؛。!?؟]*?(?:[،؛。!?؟]|\.(?=\s|$)|$)/,'').trim();
