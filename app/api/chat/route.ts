@@ -1,3 +1,4 @@
+import { liveNewsContext } from '../../../lib/news-live';
 import { clubFoundation } from '../../../lib/club-foundation-search';
 import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
 import { archiveTurn, archiveRules } from '../../../lib/football-archive';
@@ -503,7 +504,8 @@ export async function POST(req: Request) {
     const OUTPUT_LANGUAGE_RULES = '\nبروتوكول اللغة: اتبع طلب اللغة الصريح أولاً، وإلا لغة السؤال الحالي، وإلا سياق المحادثة، وإلا العربية. الأسماء الأجنبية لا تغيّر لغة الرد. إذا أخرجت aifball-standings فاستخدم lang=\"ar\" أو lang=\"en\" بحسب لغة الرد؛ لا تضف lang لوسم آخر. لا تختلق إحصائيات أو روابط أو ألقاب. إذا تعذّر المكوّن لكن البيانات موثقة، استخدم جدول Markdown دون تكرار.\n';
     // Entity identity and intent quality guardrails for club-news and club-profile queries.
     const dialect = !era && !world && !fan && plainRequest && !english && !sport ? fanHint(rawQuestion) : '';
-    const clubIdentityRules = fan ? fanGuide(fan,newsDate) : dialect+(/الهلال|الاتحاد|الإتحاد|الأهلي|الاهلي|النصر|برشلونة|hilal|ittihad|ahli|nassr|barcelona/i.test(query)
+    const liveContext = fan?.kind==='news' ? await liveNewsContext(fan.club.name,req.signal) : '';
+    const clubIdentityRules = fan ? fanGuide(fan,newsDate)+liveContext : dialect+(/الهلال|الاتحاد|الإتحاد|الأهلي|الاهلي|النصر|برشلونة|hilal|ittihad|ahli|nassr|barcelona/i.test(query)
       ? '\nحدّد النادي من البلد والبطولة والفئة المذكورة في السؤال أولا. احترم أسماء الأندية كاملة، ولا تخلط الاتحاد السكندري بالاتحاد السعودي أو الهلال السوداني بالسعودي أو المنتخب بالنادي. إذا تعددت الاحتمالات دون قرينة اسأل سؤال توضيح واحدا. اسم النادي وحده طلب تعريف موجز.\n' : '');
     const accuracyRules = evidenceRules(Boolean(factIntent));
     const clubNewsIntentRules = clubNews && !fan ? `\nأولوية النية: سؤال «آخر أخبار» يعني أخباراً ومستجدات فعلية، وليس جدول مباريات. لا تجعل مواعيد المباريات عنوان الإجابة أو محتواها الرئيسي. إذا لم تتوفر أخبار موثقة، صرّح بذلك باختصار، ولا تعوضها بأخبار قديمة أو مواعيد فقط. لا تظهر اسم مكوّن تقني مثل aifball-club-news، ولا تُدرج صورة تعريفية غير مرتبطة مباشرة بالخبر.\n` : '';

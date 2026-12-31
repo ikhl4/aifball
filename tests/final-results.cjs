@@ -65,7 +65,7 @@ test('unsupported finals, extra demands and live questions never get an archive 
 test('plain API handles exact results via existing SSE format, no network or model, and retains conversation id',async()=>{
  let calls=0;
  const api=load({'next/server':{NextResponse:{json:(a,b)=>Response.json(a,b)}}},{fetch:async()=>{calls++;throw Error('network')}})('app/api/chat/route.ts');
- for(const query of [ar,'نتيجة نهائي كأس العالم 2022 بعد الوقت الإضافي وقبل الترجيح','What was the score of the 2022 World Cup final?','نتيجة نهائي يورو 2024']){
+ for(const query of [ar,'من فاز بكأس العالم ٢٠٢٢؟','مين بطل يورو 2024؟','نتيجة نهائي كأس العالم 2022 بعد الوقت الإضافي وقبل الترجيح','What was the score of the 2022 World Cup final?','نتيجة نهائي يورو 2024']){
    const response=await api.POST(new Request('https://local.invalid/api/chat',{method:'POST',body:JSON.stringify({query,language:'ar',conversation_id:'local-thread'})}));
    const lines=(await response.text()).trim().split('\n\n').map(l=>JSON.parse(l.replace(/^data: /,'')));
    assert.deepEqual(lines.map(e=>e.event),['message','message_end']);
@@ -84,4 +84,16 @@ test('unsupported follow-ups get the confirmed edition but no invented statistic
  assert.match(newQuestion,/2026/);assert.doesNotMatch(newQuestion,/2022|الأرجنتين|فرنسا|https/);
  for(const other of ['كم كان الاستحواذ للهلال؟','مين سجل لليفربول؟','وش نتيجة مباراة الأمس؟','وش رايك؟'])assert.equal(finalResearchQuery(other,a,'ar'),undefined);
  assert.equal(finalResearchQuery('Who was the referee?',a+' anything','en'),undefined);
+});
+
+test('winner shortcuts retain edition, penalties and bounded follow-ups',()=>{
+ const a=ask('من فاز بكأس العالم ٢٠٢٢؟');
+ assert.match(a,/^بطل كأس العالم 2022 هو \*\*الأرجنتين/);
+ assert.match(a,/3–3.*4–2/);
+ assert.match(ask('و2018؟',a),/^بطل كأس العالم 2018 هو \*\*فرنسا/);
+ assert.match(ask('مين سجل؟',a),/مبابي/);
+ assert.match(ask('مين أخذ اليورو 2024؟'),/إسبانيا/);
+ assert.match(ask('Who won the 2022 World Cup?'),/Argentina.*won/);
+ assert.match(ask('Who won Euro 2024?'),/Spain/);
+ for(const q of ['من فاز بكأس العالم للأندية 2022؟','مين بطل كأس العالم 2022 للسيدات','من فاز بكأس العالم 2022 وكم سجل ميسي؟','مين بطل يورو 2021؟','مين بطل العالم 2026؟'])assert.equal(ask(q),undefined,q);
 });
