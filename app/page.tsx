@@ -1299,9 +1299,15 @@ export default function FootPlayChat() {
     activeRequest.current=null;
     activeRequestSession.current=null;
     setLoading(false);
-    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     if(owner!==jobOwnerRef.current)return;
-    const reply:Message={...last,liveRead:undefined,requestFailed:!content,
+    // Navigating away can reject both reads before WebKit fires pagehide.
+    // Preserve one recovery on reload or history reopen even in this case.
+    const recovery = !content && !last.liveRead.recovered && canResumeLive(last.liveRead,owner)
+      ? {...last.liveRead,recovered:true} : undefined;
+    if(!recovery) {
+      try { sessionStorage.removeItem(LIVE_KEY); } catch {}
+    }
+    const reply:Message={...last,liveRead:recovery,requestFailed:!content,
       content:content||'تعذّر تحديث إحصائيات المباراة. اضغط إعادة المحاولة.'};
     const result=[...msgs.slice(0,-1),reply];
     setMessages(result);
@@ -1309,17 +1315,19 @@ export default function FootPlayChat() {
   },[saveSession]);
 
   useEffect(()=>{
-    if(!authLoaded||activeRequest.current&&!activeRequest.current.signal.aborted)return;
+    if(activeRequest.current&&!activeRequest.current.signal.aborted)return;
     let id:string|null=null;
     try { id=sessionStorage.getItem(LIVE_KEY); } catch {}
     if(!id)return;
     const saved=sessionsRef.current.find(s=>s.id===id);
     const pending=saved?.messages?.at(-1)?.liveRead;
-    if(!saved||!pending||pending.owner!==(user?.id??null))return;
+    if(!saved||!pending||(!authLoaded && pending.owner!==null)||pending.owner!==(user?.id??null))return;
     setCurrentSessionId(saved.id);
     setConversationId(saved.conversationId);
-    setMessages(saved.messages);
-    void resumeLive(saved.id,saved.conversationId,saved.messages);
+    const restored=saved.messages.map((m,i)=>i===saved.messages.length-1
+      ? {...m,content:'جاري البحث…',requestFailed:false} : m);
+    setMessages(restored);
+    void resumeLive(saved.id,saved.conversationId,restored);
   },[authLoaded,user?.id,resumeLive]);
 
   const startNewChat = () => {

@@ -2,7 +2,7 @@ import { readWhileVisible } from './visible-chat-job';
 import { liveStatsTeams } from './live-stats-intent';
 
 export const LIVE_KEY='aifball-active-live-read';
-export type LiveRead={owner:string|null; started:number};
+export type LiveRead={owner:string|null; started:number; recovered?:boolean};
 export function canResumeLive(pending:LiveRead,owner:string|undefined){
   return pending.owner===(owner??null) && Number.isFinite(pending.started) &&
     Date.now()>=pending.started && Date.now()-pending.started<30*60_000;
