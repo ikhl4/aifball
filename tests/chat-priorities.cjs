@@ -59,3 +59,16 @@ test('live match identity requires consistent ids, home/away and status',async()
   assert.match(result,/تعذّر جلب/);
  }
 });
+test('a scoped season must agree with the league table and its label',()=>{
+ const {seasonScope,renderClubStats}=load('lib/club-stats');
+ const current={year:2026,code:'ksa.1',club:'الاتحاد'};
+ for(const bad of ['موسم 2022','2023/2025','2028/29'])assert.equal(seasonScope(current,bad),undefined);
+ assert.equal(seasonScope(current,'الموسم الماضي').year,2025);
+ const scope=seasonScope(current,'موسم 2022/23');
+ const row={name:'Al Ittihad',pos:1,played:30,won:22,draw:6,lost:2,pts:72,gf:60,ga:13,gd:47};
+ const data={league:'ksa.1',season:'2022',seasonName:'2022-23 Saudi Pro League',groupCount:1,rows:[row,{...row,pos:2,name:'Al Hilal'}]};
+ assert.match(renderClubStats(scope,data,null,null,'points'),/72/);
+ assert.match(renderClubStats(scope,data,null,null,'conceded'),/13/);
+ assert.equal(renderClubStats(current,data,null,null,'points'),undefined);
+ assert.equal(renderClubStats(scope,{...data,seasonName:'2026-27 Saudi Pro League'},null,null,'points'),undefined);
+});

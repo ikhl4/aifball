@@ -6,7 +6,7 @@ import { worldTurn, clubDetail } from '../../../lib/world-football';
 import { worldAnswer } from '../../../lib/world-archive';
 import { fanTurn, fanGuide, fanHint } from '../../../lib/fan-language';
 import { clubStatsIntent, statsInstructions } from '../../../lib/football-stats';
-import { clubStatsAnswer } from '../../../lib/club-stats';
+import { clubStatsAnswer, seasonScope } from '../../../lib/club-stats';
 import { answerPresentation, wantsReferences } from '../../../lib/reply-display';
 import { finalAnswer } from '../../../lib/final-results';
 import { followupTopic, followupGuide } from '../../../lib/ask-context';
@@ -312,14 +312,13 @@ export async function POST(req: Request) {
     const quick = era ? (archive ?? finalAnswer(query,locale)) : plainRequest && !topic ? archive ?? (!english && !sport ? riyadhDateAnswer(query) : undefined) ?? instantMath(query,locale) ?? careerExample(query,locale) ?? finalAnswer(query,locale) ?? quickExplanation(query,locale) ?? (sport ? await directRanking(query,locale,req.signal) : undefined) : undefined;
     const factIntent = !era && !topic && !sport && !quick && !english && !body.files?.length && !body.analysis_mode ? footballIntent(query) : undefined;
     const directAnswer = factIntent ? await footballAnswer(factIntent, req.signal) : undefined;
-    // The fast path only covers the current domestic table. Never replace a
-    // requested season with today's standings, including on a club switch.
     const shortStat = fan?.kind==='rank'||fan?.kind==='points'||fan?.kind==='scored'||fan?.kind==='conceded'
       ? fan.kind : undefined;
-    const clubScope = plainRequest && !era && !world && !english && !sport && !quick && !directAnswer && !fan?.season
+    const baseScope = plainRequest && !era && !world && !english && !sport && !quick && !directAnswer && (!fan?.season || shortStat)
       ? clubStatsIntent(fan && (shortStat||fan.kind==='stats')
-        ? 'إحصائيات نادي '+(fan.club.name==='برشلونة الإسباني'?'برشلونة في الدوري الإسباني':fan.club.name)
+        ? 'إحصائيات نادي '+(fan.club.name==='برشلونة الإسباني'?'برشلونة في الدوري الإسباني':fan.club.name==='ريال مدريد'?'ريال مدريد في الدوري الإسباني':fan.club.name)
         : query,topic) : undefined;
+    const clubScope = baseScope && fan?.season ? seasonScope(baseScope,fan.season) : baseScope;
     const clubAnswer = clubScope ? await clubStatsAnswer(clubScope,req.signal,shortStat) : undefined;
     const immediateAnswer = quick || directAnswer || clubAnswer || (!era && !sport && !fan && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {

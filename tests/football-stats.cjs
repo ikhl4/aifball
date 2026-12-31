@@ -79,10 +79,12 @@ test('a short ranking request only reads the table, and its cache cannot replace
 
 test('chat replies share one verified league table but not the team, metric or season',async()=>{
  let reads=0,extras=0,prompt='';
+ const requestedYears=[];
  const year=local('lib/league-fixtures').seasonFor('ksa.1',new Date());
  const route=load({
    'next/server':{NextResponse:{json:(data,opts)=>Response.json(data,opts)}},
-   '../app/api/standings/route':{GET:async()=>{
+   '../app/api/standings/route':{GET:async req=>{
+     requestedYears.push(new URL(req.url).searchParams.get('season'));
      reads++;
      return Response.json({...table,season:String(year),rows:[row,{...row,name:'Al Hilal',pos:2,won:0,draw:0,lost:3,pts:0,gf:1,ga:6,gd:-5}]});
    }},
@@ -115,7 +117,9 @@ test('chat replies share one verified league table but not the team, metric or s
  assert.match(prompt,/كم عدد نقاط الهلال السعودي موسم 2024\/25/);
  await ask('كم نقطة عند الاتحاد السكندري؟','');
  assert.match(prompt,/Alexandria/);assert.doesNotMatch(prompt,/Saudi Arabia/);
- assert.equal(reads,1);assert.equal(extras,0);
+ // One extra read for the requested archive. The current table was rejected.
+ assert.deepEqual(requestedYears,[String(year),'2024']);
+ assert.equal(reads,2);assert.equal(extras,0);
 });
 test('one-number replies also reject conflicting or wrong-season tables',()=>{
  for(const metric of ['points','scored','conceded']){

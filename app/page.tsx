@@ -1771,7 +1771,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (!liveStats && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!liveStats && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
