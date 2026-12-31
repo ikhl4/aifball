@@ -1,4 +1,5 @@
-import { liveNewsContext } from '../../../lib/news-live';
+import { monitorSearch } from '../../../lib/search-usage';
+import { liveNewsContext, recentClubUpdate } from '../../../lib/news-live';
 import { clubFoundation } from '../../../lib/club-foundation-search';
 import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
 import { archiveTurn, archiveRules } from '../../../lib/football-archive';
@@ -504,7 +505,18 @@ export async function POST(req: Request) {
     const OUTPUT_LANGUAGE_RULES = '\nبروتوكول اللغة: اتبع طلب اللغة الصريح أولاً، وإلا لغة السؤال الحالي، وإلا سياق المحادثة، وإلا العربية. الأسماء الأجنبية لا تغيّر لغة الرد. إذا أخرجت aifball-standings فاستخدم lang=\"ar\" أو lang=\"en\" بحسب لغة الرد؛ لا تضف lang لوسم آخر. لا تختلق إحصائيات أو روابط أو ألقاب. إذا تعذّر المكوّن لكن البيانات موثقة، استخدم جدول Markdown دون تكرار.\n';
     // Entity identity and intent quality guardrails for club-news and club-profile queries.
     const dialect = !era && !world && !fan && plainRequest && !english && !sport ? fanHint(rawQuestion) : '';
-    const liveContext = fan?.kind==='news' ? await liveNewsContext(fan.club.name,req.signal) : '';
+    const brief=fan?.kind==='news'&&!fan.today&&!wantsReferences(rawQuestion)&& (body.club_brief===true||
+      /^(?:وش|ايش) (?:علوم|وضع|اخبار|أخبار) (?:الاتحاد|الهلال|النصر|الأهلي|الاهلي)[؟?!. ]*$/.test(rawQuestion));
+    const [liveContext,bulletin]=await Promise.all([
+      fan?.kind==='news'?liveNewsContext(fan.club.name,req.signal):'',
+      brief&&fan?recentClubUpdate(fan.club.name,req.signal):undefined,
+    ]);
+    if(bulletin&&!liveContext.includes('مباشر')&&!liveContext.includes('بين الشوطين')){
+      const frames=[{event:'message',answer:bulletin,conversation_id},{event:'message_end',conversation_id}];
+      return new Response(frames.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),{
+        headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'},
+      });
+    }
     const clubIdentityRules = fan ? fanGuide(fan,newsDate)+liveContext : dialect+(/الهلال|الاتحاد|الإتحاد|الأهلي|الاهلي|النصر|برشلونة|hilal|ittihad|ahli|nassr|barcelona/i.test(query)
       ? '\nحدّد النادي من البلد والبطولة والفئة المذكورة في السؤال أولا. احترم أسماء الأندية كاملة، ولا تخلط الاتحاد السكندري بالاتحاد السعودي أو الهلال السوداني بالسعودي أو المنتخب بالنادي. إذا تعددت الاحتمالات دون قرينة اسأل سؤال توضيح واحدا. اسم النادي وحده طلب تعريف موجز.\n' : '');
     const accuracyRules = evidenceRules(Boolean(factIntent));
@@ -512,17 +524,18 @@ export async function POST(req: Request) {
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
     const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
       !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
+    const researchBudget = bilingual && !era && !analysis && !matchSummary && !detailedMatch ? '\nللبحث المفتوح، ابدأ باستعلام دقيق واحد. لا تكرر استعلامًا أو قراءة صفحة سبق فحصها. توقف عند كفاية الدليل بعد التحقق المطلوب، ووسّع البحث فقط لسد نقص أو تعارض. أعط الإجابة مباشرة دون وصف خطواتك.\n' : '';
     const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
       ? query + sportsPrompt(sportContext(query)?query:topic||query,Boolean(conversation_id||topic)) + accuracyRules + OUTPUT_LANGUAGE_RULES
       : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id && !fan) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews && !fan ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
     const trivia = !era && bilingual && !sport && footballTriviaIntent(query);
     const style=era ? '' : trivia ? triviaRules : !sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
       ? (fan && fan.kind!=='stats' ? '' : replyStyle(query,Boolean(conversation_id||topic))) : '';
-    const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
+    const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => monitorSearch(stage??'agent',()=>fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+researchBudget+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
-    });
+    }),signal);
 
     const difyStarted = performance.now();
     const apiRes = await lookup(bilingual?(locale==='en'?'english-first':'arabic'):'agent',req.signal);

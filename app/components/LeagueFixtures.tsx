@@ -24,6 +24,13 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
       .catch(()=>{if(!ctrl.signal.aborted)setError(true)});
     return ()=>ctrl.abort();
   },[league,reload]);
+  useEffect(()=>{
+    if(league!=='ksa.1')return;
+    const tick=()=>{if(!document.hidden)setReload(n=>n+1)};
+    const timer=setInterval(tick,90000);
+    document.addEventListener('visibilitychange',tick);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick)};
+  },[league]);
   const shell='rounded-2xl border overflow-hidden '+(dark?'border-emerald-800/60 bg-[#121f1b] text-white':'border-emerald-200 bg-white text-slate-900');
   if(error||!data?.games.length)return <div className={shell+' p-3 text-xs'} role="status">
     {error?<>{t('تعذّر تحميل المباريات.','Fixtures unavailable.')} <button type="button" className="underline" onClick={()=>setReload(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></>:t('جارٍ جلب مباريات الدوري…','Loading fixtures…')}</div>;
@@ -92,7 +99,8 @@ export default function LeagueFixtures({league,dark,ar,compact,open}:{
       {!numbered&&<p className="text-xs opacity-75">{t('أرقام الجولات غير متاحة من المصدر. المباريات مرتبة حسب التاريخ.','Round numbers unavailable. Showing match dates.')}</p>}
     </div>}
     {data.partial&&<p className="px-3 text-xs">{t('التغطية جزئية وقد تنقص بعض المباريات أو الجولات.','Partial coverage. Some matches or rounds may be missing.')}</p>}
-    {data.snapshot&&<p className="px-3 pb-2 text-[11px] opacity-75">{t('جدول محفوظ في ٢٦ ديسمبر ٢٠٢٦ · المواعيد قابلة للتغيير','Saved 26 Dec 2026 · Dates subject to change')}</p>}
+    {data.snapshot&&!!data.refreshedCount&&<p className="px-3 pb-2 text-[11px]">{t('تحديث تلقائي للمباريات القريبة · بقية المواعيد من الجدول المحفوظ','Nearby fixtures refresh automatically. Other dates use the saved calendar.')}</p>}
+    {data.snapshot&&!data.refreshedCount&&<p className="px-3 pb-2 text-[11px] opacity-75">{t('جدول محفوظ في ٢٦ ديسمبر ٢٠٢٦ · المواعيد قابلة للتغيير','Saved 26 Dec 2026 · Dates subject to change')}</p>}
     <div aria-live="polite">{(compact?[next]:group).map((g,i)=><div key={g.id}>
       {(i===0||dayKey(group[i-1])!==dayKey(g))&&<div className="bg-emerald-600/10 text-xs font-bold px-3 py-2">{dateLabel(g)}</div>}
       {row(g)}

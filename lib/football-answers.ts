@@ -59,7 +59,7 @@ export function scheduleAnswer(intent:Intent,data:Schedule,now:number):string|un
   }
   if(!games.length||games.length>35)return;
   // Saved calendars can establish scheduled dates, never live scores or fresh results.
-  if(data.snapshot && games.some(g=>g.state==='live'))return;
+  if(data.snapshot && games.some(g=>g.state==='live'&&!g.refreshed))return;
   if(data.snapshot && games.some(g=>g.time<now && g.state!=='final' && g.state!=='cancelled' && g.state!=='postponed'))return;
   const rows=games.map(g=>{
     const h=teamName(g.home),a=teamName(g.away);
@@ -74,9 +74,10 @@ export function scheduleAnswer(intent:Intent,data:Schedule,now:number):string|un
       g.state==='pre'&&g.time>=now?clock:'النتيجة غير مؤكدة';
     return '- '+date+' · '+h+' × '+a+' · '+state;
   });
-  return (data.snapshot?'حسب الجدول المحفوظ، دون تأكيد مباشر للتغييرات\n\n':'')+'**'+heading+' | '+title(code,data.season)+'**\n\n'+rows.join('\n')+
+  const saved=data.snapshot&&games.some(g=>!g.refreshed);
+  return (saved?'حسب الجدول المحفوظ، دون تأكيد مباشر للتغييرات\n\n':'')+'**'+heading+' | '+title(code,data.season)+'**\n\n'+rows.join('\n')+
     '\n\nبتوقيت الرياض · المصدر '+safe(data.source)+
-    (data.snapshot?' · نسخة محفوظة في 26 ديسمبر 2026، وقد تتغير المواعيد.':'')+
+    (saved?' · نسخة محفوظة في 26 ديسمبر 2026، وقد تتغير المواعيد.':'')+
     (data.partial?'\n\nالتغطية جزئية وقد توجد مباريات أخرى.':'');
 }
 

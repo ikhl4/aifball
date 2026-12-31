@@ -13,7 +13,7 @@ const defaults={teams:[] as Team[],reminders:true,goals:true,highlights:true};
 const norm=(v:string)=>v.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').trim();
 const leagues=Object.entries(COMPETITIONS).filter(([code])=>['ksa.1','eng.1','esp.1','ita.1','ger.1','fra.1'].includes(code));
 async function device(action:'key'|'status'|'save'|'remove', subscription?:PushSubscription, settings?:object){
- const r=await fetch('/api/match-push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,subscription,...settings}),signal:AbortSignal.timeout(30000)});
+ const r=await fetch('/api/match-push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,subscription,...settings}),signal:AbortSignal.timeout(95000)});
  if(!r.ok)throw Error();
  return r.json();
 }
@@ -56,6 +56,12 @@ export default function NotificationSettings({language='ar',isDark=true}:{langua
  function toggleTeam(team:Team){
    setPrefs(prev=>({...prev,teams:prev.teams.some(x=>teamKey(x)===teamKey(team))?prev.teams.filter(x=>teamKey(x)!==teamKey(team)):[...prev.teams,team].slice(0,20)}));setSaved(false);setMessage('');
  }
+ const [waiting,setWaiting]=useState(false);
+ useEffect(()=>{
+   if(!busy){setWaiting(false);return;}
+   const timer=setTimeout(()=>setWaiting(true),6000);
+   return ()=>clearTimeout(timer);
+ },[busy]);
  const [active,setActive]=useState<boolean|null>(null);
  useEffect(()=>{
    if(!open||!supported||busy)return;
@@ -130,7 +136,7 @@ export default function NotificationSettings({language='ar',isDark=true}:{langua
  <button type="button" disabled={busy||permission==='denied'} onClick={save} className="w-full rounded-lg bg-emerald-700 py-2 text-white font-bold disabled:opacity-50">{saved?t('تم الحفظ ✓','Saved ✓'):active?t('تحديث التنبيهات','Update alerts'):t('تفعيل التنبيهات وحفظ الفرق','Enable alerts and save teams')}</button>
  {active!==false&&<button type="button" disabled={busy} onClick={disable} className="w-full py-2">{t('إيقاف التنبيهات على هذا الجهاز','Disable on this device')}</button>}
  </>}
- <p role="status" className="text-xs">{busy?t('جارٍ تنفيذ الطلب…','Working…'):message}</p>
+ <p role="status" className="text-xs">{busy?waiting?t('بانتظار استجابة الخدمة، قد يستغرق تشغيلها أكثر من دقيقة.','Waiting for the service to start. This can take over a minute.'):t('جارٍ تنفيذ الطلب…','Working…'):message}</p>
  <p className="text-xs opacity-75">{t('تنبيهات مباريات الدوري فقط. قد تتأخر أو تفوت بعض التنبيهات.','League fixtures only. Alerts may be delayed or missed.')}</p>
  </section></div>,document.body)}
  </>;

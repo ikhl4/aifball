@@ -1838,6 +1838,7 @@ export default function FootPlayChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: scopedQuestion,
+          ...(fan?.kind==='news'&&/^(وش|ايش) (علوم|وضع|اخبار|أخبار) (الاتحاد|الهلال|النصر|الأهلي|الاهلي)[؟?!. ]*$/.test(query)?{club_brief:true}:{}),
           ...(topic ? { prior_question: topic } : {}),
           language,
           conversation_id: conversationId,
