@@ -12,7 +12,7 @@ export function liveRead(query:string, signal:AbortSignal) {
   if(!teams)return Promise.resolve(undefined);
   const params=new URLSearchParams();
   teams.forEach(team=>params.append('team',team));
-  return readWhileVisible(signal,async attempt=>{
+  const read=async (attempt:AbortSignal)=>{
     const request=new AbortController();
     const cancel=()=>request.abort();
     attempt.addEventListener('abort',cancel);
@@ -28,6 +28,26 @@ export function liveRead(query:string, signal:AbortSignal) {
     } finally {
       clearTimeout(timeout);
       attempt.removeEventListener('abort',cancel);
+    }
+  };
+  return readWhileVisible(signal,async attempt=>{
+    try {
+      return await read(attempt);
+    } catch (error) {
+      if(attempt.aborted)throw error;
+      // WebKit can reject fetch before pagehide. Leave the saved request
+      // pending through navigation and retry a transient failure only once.
+      await new Promise<void>(resolve=>{
+        const finish=()=>{
+          clearTimeout(timer);
+          attempt.removeEventListener('abort',finish);
+          resolve();
+        };
+        const timer=setTimeout(finish,500);
+        attempt.addEventListener('abort',finish);
+      });
+      if(attempt.aborted)throw error;
+      return read(attempt);
     }
   });
 }

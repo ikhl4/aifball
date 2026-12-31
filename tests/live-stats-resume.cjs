@@ -28,3 +28,19 @@ test('only the same owner can reopen a recent live read',()=>{
   assert.ok(!canResumeLive({...pending,started:Date.now()-1800000},'one'));
   assert.ok(canResumeLive({...pending,owner:null},undefined));
 });
+test('a network rejection before pagehide does not finalize an error while leaving',async()=>{
+  const window=new EventTarget(),document=Object.assign(new EventTarget(),{hidden:false});
+  let count=0;
+  const api=load({},{window,document,navigator:{onLine:true},fetch:async()=>{
+    if(++count===1)throw Error('Load failed');
+    return Response.json({answer:'محدّث'});
+  }})('lib/live-stats-client.ts');
+  const result=api.liveRead(query,new AbortController().signal);
+  await new Promise(resolve=>setImmediate(resolve));
+  window.dispatchEvent(new Event('pagehide'));
+  await new Promise(resolve=>setTimeout(resolve,550));
+  assert.equal(count,1);
+  window.dispatchEvent(new Event('pageshow'));
+  assert.equal(await result,'محدّث');
+  assert.equal(count,2);
+});
