@@ -4,7 +4,9 @@
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
-import { pollChatJob } from '../lib/chat-jobs-client';
+import { canResumeLive, liveRead, LIVE_KEY, type LiveRead } from '../lib/live-stats-client';
+import { liveStatsTeams } from '../lib/live-stats-intent';
+import { pollVisibleChatJob } from '../lib/visible-chat-job';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
 import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } from '../lib/match-followup';
 import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
@@ -75,6 +77,8 @@ interface Message {
   clubQuery?: string;
   askTopic?: string;
   imageUrls?: string[];
+  requestFailed?: boolean;
+  liveRead?: LiveRead;
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
   highlightFixture?: SummaryFixture;
@@ -1042,12 +1046,14 @@ export default function FootPlayChat() {
   const pollDurableJob = useCallback(async (jobId: string, sessionId: string, ownerId: string, signal: AbortSignal) => {
     const began = performance.now();
     let snapshot: Message[] | undefined;
-    const result = await pollChatJob(jobId, { signal, onUpdate(job) {
+    const result = await pollVisibleChatJob(jobId, { signal, onUpdate(job) {
       if (signal.aborted || jobOwnerRef.current !== ownerId) return;
       const stored = sessionsRef.current.find(item => item.id === sessionId);
       if (!stored) return;
       const msgs = [...stored.messages];
       if (!msgs.length || msgs[msgs.length - 1].role !== 'assistant') return;
+      // A queued or empty update after reconnect must not erase a partial answer.
+      if (!job.answer && job.status !== 'failed' && msgs[msgs.length - 1].content.trim()) return;
       const savedCard = msgs[msgs.length - 1].content.match(/^<aifball-player\b[^>]*\/?\s*>/i)?.[0];
       const accumulated = createChatAnswer();
       if (savedCard) accumulated.apply({ event: 'aifball_player_seed', answer: savedCard });
@@ -1275,7 +1281,57 @@ export default function FootPlayChat() {
     []
   );
 
+  const resumeLive = useCallback(async (id:string,conv:string,msgs:Message[])=>{
+    const last=msgs.at(-1);
+    if(!last?.liveRead || !last.userQuery || last.role!=='assistant')return;
+    const controller=new AbortController();
+    activeRequest.current=controller;
+    activeRequestSession.current=id;
+    const owner=jobOwnerRef.current;
+    setLoading(true);
+    setChatNotice('');
+    try { sessionStorage.setItem(LIVE_KEY,id); } catch {}
+    let content:string|undefined;
+    if(canResumeLive(last.liveRead,owner)){
+      try { content=await liveRead(last.userQuery,controller.signal); } catch {}
+    }
+    if(controller.signal.aborted||activeRequest.current!==controller)return;
+    activeRequest.current=null;
+    activeRequestSession.current=null;
+    setLoading(false);
+    if(owner!==jobOwnerRef.current)return;
+    // Navigating away can reject both reads before WebKit fires pagehide.
+    // Preserve one recovery on reload or history reopen even in this case.
+    const recovery = !content && !last.liveRead.recovered && canResumeLive(last.liveRead,owner)
+      ? {...last.liveRead,recovered:true} : undefined;
+    if(!recovery) {
+      try { sessionStorage.removeItem(LIVE_KEY); } catch {}
+    }
+    const reply:Message={...last,liveRead:recovery,requestFailed:!content,
+      content:content||'تعذّر تحديث إحصائيات المباراة. اضغط إعادة المحاولة.'};
+    const result=[...msgs.slice(0,-1),reply];
+    setMessages(result);
+    saveSession(id,conv,result);
+  },[saveSession]);
+
+  useEffect(()=>{
+    if(activeRequest.current&&!activeRequest.current.signal.aborted)return;
+    let id:string|null=null;
+    try { id=sessionStorage.getItem(LIVE_KEY); } catch {}
+    if(!id)return;
+    const saved=sessionsRef.current.find(s=>s.id===id);
+    const pending=saved?.messages?.at(-1)?.liveRead;
+    if(!saved||!pending||(!authLoaded && pending.owner!==null)||pending.owner!==(user?.id??null))return;
+    setCurrentSessionId(saved.id);
+    setConversationId(saved.conversationId);
+    const restored=saved.messages.map((m,i)=>i===saved.messages.length-1
+      ? {...m,content:'جاري البحث…',requestFailed:false} : m);
+    setMessages(restored);
+    void resumeLive(saved.id,saved.conversationId,restored);
+  },[authLoaded,user?.id,resumeLive]);
+
   const startNewChat = () => {
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     activeRequest.current?.abort();
     activeRequestSession.current = null;
 
@@ -1385,6 +1441,7 @@ export default function FootPlayChat() {
     activeRequestSession.current = null;
     durableJobRef.current = null;
     try { localStorage.removeItem(DURABLE_JOB_KEY); } catch {}
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     controller.abort();
     setLoading(false);
     setDirectHighlightLoading(false);
@@ -1392,13 +1449,13 @@ export default function FootPlayChat() {
     const stopped = messages.map((message, index) =>
       index === messages.length - 1 && message.role === 'assistant' &&
       (!message.content.trim() || message.content === 'جاري البحث…')
-        ? { ...message, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
+        ? { ...message, liveRead: undefined, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
         : message);
     setMessages(stopped);
     if (sessionId) saveSession(sessionId, conversationId, stopped);
   };
 
-  const sendMessage = async (textToSend?: string) => {
+  const sendMessage = async (textToSend?: string, retryLast = false) => {
     const query = (textToSend ?? input).trim();
 
     if ((!query && attachedFiles.length === 0) || loading) return;
@@ -1429,9 +1486,10 @@ export default function FootPlayChat() {
     const priorTopic = previousText && (statisticalTurn(query) && /^<aifball-standings /.test(previousText) || !/<aifball-(?!player)|انقطع الاتصال|توقف الاتصال|تعذّر الاتصال|connection ended|failed to connect/i.test(previousText))
       ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
+    const liveStats = !files.length && !!liveStatsTeams(query);
     const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     followTail.current = true;
-    const base = [...messages, userMsg];
+    const base = retryLast && previousAnswer?.role === "assistant" && messages.at(-2)?.content === query ? messages.slice(0,-1) : [...messages, userMsg];
 
     setInput('');
     setAttachedFiles([]);
@@ -1447,7 +1505,7 @@ export default function FootPlayChat() {
       ? careerFollowup(query, previousAnswer.userQuery || '', previousText) : undefined;
     // Reviewed finals, definitions and their bounded follow-ups need no network round trip.
     // Never substitute a static answer for an attachment, match or analysis.
-    if (!fixture && !files.length && !analysisModeForQuery(query, previousText)) {
+    if (!liveStats && !fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = responseLanguage;
       const calculation = mathTurn(query, priorTopic, previousText, locale);
       const content = instantMath(query, locale) ?? calculation?.answer
@@ -1459,7 +1517,7 @@ export default function FootPlayChat() {
         return;
       }
     }
-    const clubChat = !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
+    const clubChat = !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
     const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
     const world = clubChat ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
@@ -1467,7 +1525,7 @@ export default function FootPlayChat() {
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
     const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
-    const scopedQuestion = fixture ? statsQuestion(fixture)
+    const scopedQuestion = liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
@@ -1511,7 +1569,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const standingsRequest = !era && !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
+    const standingsRequest = !liveStats && !era && !fan && files.length === 0 && !footballTriviaIntent(scopedQuestion) && responseLanguage !== 'other' ? resolveStandingsRequest(query) : null;
     if (standingsRequest) {
       const seasonAttribute = standingsRequest.season ? ` season="${standingsRequest.season}"` : '';
       const content = `<aifball-standings league="${standingsRequest.league}"${seasonAttribute} lang="${responseLanguage}" />`;
@@ -1521,7 +1579,7 @@ export default function FootPlayChat() {
       return;
     }
 
-    const tacticalRequest = !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
+    const tacticalRequest = !liveStats && !era && responseLanguage === 'ar' && files.length === 0 ? resolveTacticalRequest(query) : null;
     if (tacticalRequest) {
       const content = `<aifball-tactics lesson="${tacticalRequest}" />`;
       const result: Message[] = [...base, { role: 'assistant', content, userQuery: query }];
@@ -1532,16 +1590,22 @@ export default function FootPlayChat() {
 
     const topic = !era && scopedQuestion === query && !analysisModeForQuery(query,previousText)
       ? followupTopic(query,priorTopic) : undefined;
-    const lookupSeed = (topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
+    const lookupSeed = (liveStats || topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
-      { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
+      { role: 'assistant', content: liveStats ? 'جاري البحث…' : lookupSeed,
+        liveRead: liveStats ? { owner: user?.id ?? null, started: Date.now() } : undefined,
+        userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
     ];
 
     setReplyStage('start');
     setMessages(initial);
     // Persist the question immediately so iOS page suspension cannot erase it.
     saveSession(id, conversationId, initial);
+    if (liveStats) {
+      await resumeLive(id, conversationId, initial);
+      return;
+    }
     setLoading(true);
     setChatNotice('');
 
@@ -1564,7 +1628,7 @@ export default function FootPlayChat() {
     let latest = initial;
     // Save the latest received tokens before Safari is backgrounded.
     const persistOnBackground = () => {
-      if (activeRequestSession.current === id) saveSession(id, conv, latest);
+      if (!durableHandled && activeRequest.current === controller && activeRequestSession.current === id) saveSession(id, conv, latest);
     };
     window.addEventListener('pagehide', persistOnBackground);
     document.addEventListener('visibilitychange', persistOnBackground);
@@ -1633,7 +1697,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!liveStats && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -1641,6 +1705,9 @@ export default function FootPlayChat() {
           const pending = { jobId: durable.id, sessionId: id, ownerId: user.id };
           durableJobRef.current = pending;
           try { localStorage.setItem(DURABLE_JOB_KEY, JSON.stringify(pending)); } catch { setChatNotice('تعذر حفظ البحث على هذا الجهاز؛ أبقِ الصفحة مفتوحة حتى يكتمل.'); }
+          // The four-minute deadline is for direct streams and job creation.
+          // An acknowledged job has its own bounded foreground polling window.
+          window.clearTimeout(timeoutId);
           durableHandled = true;
           await pollDurableJob(durable.id, id, user.id, controller.signal);
           return;
@@ -1755,11 +1822,12 @@ export default function FootPlayChat() {
       }
     } catch (error) {
       if (controller.signal.aborted && activeRequest.current !== controller) return;
+      latest = latest.map((m,i)=>i===latest.length-1 ? {...m,requestFailed:true} : m);
       const aborted = controller.signal.aborted;
 
       const message = aborted
-        ? t('توقف الاتصال قبل اكتمال البحث. يمكنك إعادة إرسال السؤال.', 'The connection ended before the reply finished. You can send the question again.')
-        : t('تعذر إكمال الاتصال. تحقق من الإنترنت، ثم اضغط إعادة المحاولة.', 'Could not connect. Check your internet connection and try again.');
+        ? t('انتهت مهلة البحث قبل اكتمال الرد.', 'The connection ended before the reply finished. You can send the question again.')
+        : t('تعذّر إكمال الرد الآن.', 'Could not finish this reply.');
 
       update(
         answer
@@ -1838,6 +1906,11 @@ export default function FootPlayChat() {
     setConversationId(latest.conversationId || '');
     setMessages(latest.messages || []);
     setSidebarOpen(false);
+    if (latest.messages?.at(-1)?.liveRead) {
+      void resumeLive(session.id, latest.conversationId || '', latest.messages);
+      return;
+    }
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     let pending: PendingChatJob | null = null;
     try { pending = pendingChatJob(JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'), user?.id); } catch {}
     if (pending?.sessionId === session.id) {
@@ -2257,6 +2330,7 @@ export default function FootPlayChat() {
             <style>{`@keyframes aifball-word-enter { from { opacity: 0.5; } to { opacity: 1; } } .aifball-stream-word { animation: aifball-word-enter 115ms ease-out both; } .aifball-stream-row { animation: aifball-word-enter 165ms ease-out both; } @media (prefers-reduced-motion: reduce) { .aifball-stream-word, .aifball-stream-row { animation: none; } }`}</style>
             {messages.map((msg, index) => {
               const live = loading && index === messages.length - 1 && msg.role === 'assistant';
+              const failed = msg.requestFailed || /^(?:تعذر إكمال الاتصال|تعذّر جلب إحصائيات المباراة المباشرة|لم أتمكن من تأكيد مباراة جارية|تعذر جلب بيانات مؤكدة من المصدر لهذه المباراة|تعذّر جلب بيانات مؤكدة|تعذر إكمال البحث|لم يصل رد من المساعد|Could not connect)/.test(msg.content);
               const body = msg.role === 'user' ? msg.content :
                 live && msg.content==='جاري البحث…' ? '' : visibleAnswer(msg.content,msg.userQuery,live);
               return live || body.trim() || (msg.imageUrls?.length ?? 0) > 0 ? (
@@ -2316,6 +2390,12 @@ export default function FootPlayChat() {
                             )}
                         </div>
 
+                        {!loading && index===messages.length-1 && failed && msg.userQuery && !messages[index-1]?.imageUrls?.length && (
+                          <button type="button" disabled={!!attachedFiles.length} onClick={()=>void sendMessage(msg.userQuery,true)}
+                            className="mt-3 inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 px-4 py-2 text-sm font-bold">
+                            <AppIcon name="refresh"/>{t('إعادة المحاولة','Try again')}
+                          </button>
+                        )}
                         {/* أدوات الرسالة */}
                         {!(loading && index === messages.length - 1) && <div
                           className="ask-actions"
@@ -2431,7 +2511,7 @@ export default function FootPlayChat() {
                             <AppIcon name="dislike"/>
                           </button>
                         </div>}
-                        {!loading && index === messages.length - 1 && msg.content.trim() && (
+                        {!loading && !failed && index === messages.length - 1 && msg.content.trim() && (
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')}>
                             <div className="ask-options">
                               {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
