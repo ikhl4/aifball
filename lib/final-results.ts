@@ -69,7 +69,7 @@ function intent(rest:string):Ask|undefined{
 
 // The edition label stays with every follow-up, including the delayed EURO 2020.
 const title=(g:Game,en:boolean)=> (g.cup==='world'?(en?'World Cup':'كأس العالم'):(en?'EURO':'يورو'))+' '+g.year;
-function render(g:Game,ask:Ask,en:boolean){
+function render(g:Game,ask:Ask,en:boolean):string{
   const i=en?1:0, winner=g.winner[i],other=g.other[i];
   const label=title(g,en);
   const ref='['+(en?'Source':'المصدر')+' · '+(g.year===2018?'ESPN':'UEFA')+']('+g.source+')';
