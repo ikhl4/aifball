@@ -5,7 +5,7 @@ import { footballLeagues, type FootballEvent } from '../../../lib/football-score
 
 export const maxDuration = 20;
 
-async function scoreboard(league: string, date: string) {
+async function loadBoard(league: string, date: string) {
   const response = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${date}&limit=300`, {
     next: { revalidate: 25 }, signal: AbortSignal.timeout(8500),
   });
@@ -13,6 +13,19 @@ async function scoreboard(league: string, date: string) {
   const data = await response.json();
   if (!Array.isArray(data?.events)) throw new Error('Invalid scoreboard');
   return data;
+}
+
+// Share only identical public provider reads in this instance. Remove a read
+// on settlement so a failure or score can never be pinned by this map.
+const pending = new Map<string, ReturnType<typeof loadBoard>>();
+function scoreboard(league: string, date: string) {
+  const key = league + ':' + date;
+  const current = pending.get(key);
+  if (current) return current;
+  if (pending.size >= 256) return loadBoard(league, date);
+  const read = loadBoard(league, date).finally(() => pending.delete(key));
+  pending.set(key, read);
+  return read;
 }
 
 export async function GET(request: Request) {
