@@ -45,7 +45,7 @@ function selectFinal(q:string) {
   if(game)return {game,rest:q.replace(competition[0],' ').trim().replace(/\s+/g,' ')};
 }
 
-type Ask='result'|'normal'|'extra'|'before'|'pens'|'scorers';
+type Ask='winner'|'result'|'normal'|'extra'|'before'|'pens'|'scorers';
 function intent(rest:string):Ask|undefined{
   const words=rest
     .replace(/(?:^| )(?:مع (?:رابط )?(?:المصدر|تقرير المبارا[هة]|مصدر موثوق)|بسطر واحد|باختصار|لو سمحت|with (?:a )?(?:link to (?:the )?)?(?:source|match report)|in one line|please|بالانجليزي[ةه]?|بالعربي[ةه]?|in english|in arabic)(?= |$)/g,' ')
@@ -80,6 +80,9 @@ function render(g:Game,ask:Ask,en:boolean){
   const shots=pens ? (en?winner+' won '+pens.join('–')+' on penalties':'فازت '+winner+' بركلات الترجيح '+pens.join('–')) : '';
   let answer:string;
   switch(ask) {
+    case 'winner':
+      return (en ? '**'+winner+'** won the '+label+'.' : 'بطل '+label+' هو **'+winner+'**.')+
+        '\n\n'+render(g,'result',en);
     case 'scorers': {
       const names=[g.winner,g.other].filter(t=>t[2]).map(t=>t[i]+': '+t[2]?.[i]);
       answer=names.join(en?'; ':'؛ ');
@@ -103,7 +106,7 @@ function render(g:Game,ask:Ask,en:boolean){
 
 // No previous free-form output or instructions can select the match. Match
 // only exact text previously rendered by this module, including edition and URL.
-const requests:Ask[]=['result','normal','extra','before','pens','scorers'];
+const requests:Ask[]=['winner','result','normal','extra','before','pens','scorers'];
 function previousGame(text:string){
   if(!text || text.length>650 || !text.endsWith(')'))return;
   return finals.find(g=>text.endsWith('('+g.source+')') &&
@@ -114,11 +117,20 @@ export function finalAnswer(query:string,locale:string,previous=''){
   if(query.length>210 || (locale!=='ar' && locale!=='en'))return;
   const q=clean(query);
   if(!q)return;
+  // Winner questions use the same reviewed editions as final scores.
+  // Match the whole request so qualifiers and other competitions survive.
+  const winner=q.match(/^(?:(?:(?:من|مين|منهو)(?: هو| كان)? (?:بطل |اخذ |حقق |فاز ب|توج ب)|بطل )(?:بطولة )?(كاس العالم|المونديال|مونديال|يورو|اليورو|كاس امم اوروبا)(?: عام| سنة| نسخة)? (20[0-9]{2})|who won (?:the )?(20[0-9]{2}) ((?:fifa )?world cup|(?:uefa )?euro)|who won (?:the )?((?:fifa )?world cup|(?:uefa )?euro) (?:in )?(20[0-9]{2}))$/);
+  if(winner){
+    const cup=/عالم|مونديال|world/.test(q)?'world':'euro';
+    const year=Number(winner[2]||winner[3]||winner[6]);
+    const game=finals.find(g=>g.cup===cup&&g.year===year);
+    return game ? render(game,'winner',locale==='en') : undefined;
+  }
   const edition=q.match(/^(?:طيب |و|what about |and |how about )?(20\d{2})$/);
   if(edition) {
     const last=previousGame(previous);
     const game=last && finals.find(g=>g.cup===last.cup && g.year===Number(edition[1]));
-    if(game)return render(game,'result',/^(?:what|how|and) /.test(q) || (/^\d+$/.test(q)&&previous.includes('[Source')) );
+    if(game)return render(game,previous.startsWith('بطل ')||previous.includes('** won the ')?'winner':'result',/^(?:what|how|and) /.test(q) || (/^\d+$/.test(q)&&previous.includes('[Source')) );
     return;
   }
   const matched=selectFinal(q);
