@@ -4,6 +4,7 @@
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
+import { canResumeLive, liveRead, LIVE_KEY, type LiveRead } from '../lib/live-stats-client';
 import { liveStatsTeams } from '../lib/live-stats-intent';
 import { pollVisibleChatJob } from '../lib/visible-chat-job';
 import { pendingChatJob, type PendingChatJob } from '../lib/pending-chat-job';
@@ -77,6 +78,7 @@ interface Message {
   askTopic?: string;
   imageUrls?: string[];
   requestFailed?: boolean;
+  liveRead?: LiveRead;
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
   highlightFixture?: SummaryFixture;
@@ -1279,7 +1281,49 @@ export default function FootPlayChat() {
     []
   );
 
+  const resumeLive = useCallback(async (id:string,conv:string,msgs:Message[])=>{
+    const last=msgs.at(-1);
+    if(!last?.liveRead || !last.userQuery || last.role!=='assistant')return;
+    const controller=new AbortController();
+    activeRequest.current=controller;
+    activeRequestSession.current=id;
+    const owner=jobOwnerRef.current;
+    setLoading(true);
+    setChatNotice('');
+    try { sessionStorage.setItem(LIVE_KEY,id); } catch {}
+    let content:string|undefined;
+    if(canResumeLive(last.liveRead,owner)){
+      try { content=await liveRead(last.userQuery,controller.signal); } catch {}
+    }
+    if(controller.signal.aborted||activeRequest.current!==controller)return;
+    activeRequest.current=null;
+    activeRequestSession.current=null;
+    setLoading(false);
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
+    if(owner!==jobOwnerRef.current)return;
+    const reply:Message={...last,liveRead:undefined,requestFailed:!content,
+      content:content||'تعذّر تحديث إحصائيات المباراة. اضغط إعادة المحاولة.'};
+    const result=[...msgs.slice(0,-1),reply];
+    setMessages(result);
+    saveSession(id,conv,result);
+  },[saveSession]);
+
+  useEffect(()=>{
+    if(!authLoaded||activeRequest.current&&!activeRequest.current.signal.aborted)return;
+    let id:string|null=null;
+    try { id=sessionStorage.getItem(LIVE_KEY); } catch {}
+    if(!id)return;
+    const saved=sessionsRef.current.find(s=>s.id===id);
+    const pending=saved?.messages?.at(-1)?.liveRead;
+    if(!saved||!pending||pending.owner!==(user?.id??null))return;
+    setCurrentSessionId(saved.id);
+    setConversationId(saved.conversationId);
+    setMessages(saved.messages);
+    void resumeLive(saved.id,saved.conversationId,saved.messages);
+  },[authLoaded,user?.id,resumeLive]);
+
   const startNewChat = () => {
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     activeRequest.current?.abort();
     activeRequestSession.current = null;
 
@@ -1389,6 +1433,7 @@ export default function FootPlayChat() {
     activeRequestSession.current = null;
     durableJobRef.current = null;
     try { localStorage.removeItem(DURABLE_JOB_KEY); } catch {}
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     controller.abort();
     setLoading(false);
     setDirectHighlightLoading(false);
@@ -1396,7 +1441,7 @@ export default function FootPlayChat() {
     const stopped = messages.map((message, index) =>
       index === messages.length - 1 && message.role === 'assistant' &&
       (!message.content.trim() || message.content === 'جاري البحث…')
-        ? { ...message, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
+        ? { ...message, liveRead: undefined, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
         : message);
     setMessages(stopped);
     if (sessionId) saveSession(sessionId, conversationId, stopped);
@@ -1540,13 +1585,19 @@ export default function FootPlayChat() {
     const lookupSeed = (liveStats || topic || careerQuery || clubQuery || sportContext(scopedQuestion)) ? '' : playerLookupSeed(query, { conversationId, hasImage: files.length > 0 });
     const initial: Message[] = [
       ...base,
-      { role: 'assistant', content: lookupSeed, userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
+      { role: 'assistant', content: liveStats ? 'جاري البحث…' : lookupSeed,
+        liveRead: liveStats ? { owner: user?.id ?? null, started: Date.now() } : undefined,
+        userQuery: query, clubQuery, askTopic: nextTopic(scopedQuestion,topic) },
     ];
 
     setReplyStage('start');
     setMessages(initial);
     // Persist the question immediately so iOS page suspension cannot erase it.
     saveSession(id, conversationId, initial);
+    if (liveStats) {
+      await resumeLive(id, conversationId, initial);
+      return;
+    }
     setLoading(true);
     setChatNotice('');
 
@@ -1847,6 +1898,11 @@ export default function FootPlayChat() {
     setConversationId(latest.conversationId || '');
     setMessages(latest.messages || []);
     setSidebarOpen(false);
+    if (latest.messages?.at(-1)?.liveRead) {
+      void resumeLive(session.id, latest.conversationId || '', latest.messages);
+      return;
+    }
+    try { sessionStorage.removeItem(LIVE_KEY); } catch {}
     let pending: PendingChatJob | null = null;
     try { pending = pendingChatJob(JSON.parse(localStorage.getItem(DURABLE_JOB_KEY) || 'null'), user?.id); } catch {}
     if (pending?.sessionId === session.id) {

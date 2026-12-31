@@ -3,7 +3,11 @@ import { pollChatJob, type JobPollResult } from './chat-jobs-client';
 // Only the GET reader is disposable. Keep the job id and the outer request
 // alive across page freezes, and let Stop or an account change end both.
 export async function pollVisibleChatJob(jobId:string, options:Parameters<typeof pollChatJob>[1]):Promise<JobPollResult> {
-  const {signal}=options;
+  return (await readWhileVisible(options.signal, signal=>pollChatJob(jobId,{...options,signal}))) ?? 'aborted';
+}
+
+// Run only repeatable reads here. Never dispatch a new chat generation on wake.
+export async function readWhileVisible<T>(signal:AbortSignal,read:(attempt:AbortSignal)=>Promise<T>):Promise<T|undefined> {
   let away=false, offline=navigator.onLine===false;
   let reader:AbortController|undefined;
   let wake:(()=>void)|undefined;
@@ -30,10 +34,14 @@ export async function pollVisibleChatJob(jobId:string, options:Parameters<typeof
         continue;
       }
       reader=new AbortController();
-      const result=await pollChatJob(jobId,{...options,signal:reader.signal});
-      if(!reader.signal.aborted || result==='completed' || result==='failed')return result;
+      try {
+        const result=await read(reader.signal);
+        if(!reader.signal.aborted)return result;
+      } catch(error) {
+        if(!reader.signal.aborted)throw error;
+      }
     }
-    return 'aborted';
+    return undefined;
   } finally {
     signal.removeEventListener('abort',sync);
     document.removeEventListener('visibilitychange',sync);
