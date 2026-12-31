@@ -1347,6 +1347,7 @@ export default function FootPlayChat() {
   const interrupted = useCallback((msgs: Message[]) => {
     const last = msgs.at(-1);
     if (!last || last.streamOwner === undefined) return msgs;
+    if (last.requestFailed) return [...msgs.slice(0,-1), {...last,streamOwner:undefined}];
     const note = language === 'en' ? 'Reply interrupted. Retry to request a new answer.'
       : 'توقّف الرد قبل اكتماله. تقدر تعيد المحاولة.';
     return [...msgs.slice(0,-1), {...last, streamOwner: undefined, requestFailed: true,
@@ -1354,8 +1355,7 @@ export default function FootPlayChat() {
   }, [language]);
 
   useEffect(() => {
-    if (!authLoaded) return;
-    for (const [id, stream] of Array.from(streams.current)) {
+    if (authLoaded) for (const [id, stream] of Array.from(streams.current)) {
       if (stream.owner === (user?.id ?? null)) continue;
       streams.current.delete(id);
       stream.controller.abort();
@@ -1373,7 +1373,8 @@ export default function FootPlayChat() {
     try { id = sessionStorage.getItem(streamKey); } catch {}
     if (!id || streams.current.has(id)) return;
     const saved = sessionsRef.current.find(item => item.id === id);
-    if (!saved || saved.messages?.at(-1)?.streamOwner !== (user?.id ?? null)) return;
+    const owner = saved?.messages?.at(-1)?.streamOwner;
+    if (!saved || (!authLoaded && owner !== null) || owner !== (user?.id ?? null)) return;
     const restored = interrupted(saved.messages);
     setCurrentSessionId(id);
     setConversationId(saved.conversationId);
@@ -1521,6 +1522,7 @@ export default function FootPlayChat() {
     const query = (textToSend ?? input).trim();
 
     if ((!query && attachedFiles.length === 0) || loading) return;
+    try { sessionStorage.removeItem(streamKey); } catch {}
     // Treat a named-match highlight as a VIDEO request, not a 60-second
     // narrative match report. Leave daily/league highlight requests unchanged.
     const namedHighlights=/ملخص|هايلايت|highlights?/i.test(query) &&
@@ -1928,9 +1930,14 @@ export default function FootPlayChat() {
       const finishing = ownsStream();
       if (finishing) {
         streams.current.delete(id);
-        try { if (sessionStorage.getItem(streamKey) === id) sessionStorage.removeItem(streamKey); } catch {}
-        latest = [...base, {...latest[latest.length-1], streamOwner:undefined,
-          requestFailed:latest.at(-1)?.requestFailed || !responseDone || !receivedAnswer}];
+        // WebKit may reject the request before pagehide during a reload.
+        // Keep the owner marker only for an interrupted stream, never replay it.
+        const failed = latest.at(-1)?.requestFailed || !responseDone || !receivedAnswer;
+        if (!failed) {
+          try { if (sessionStorage.getItem(streamKey) === id) sessionStorage.removeItem(streamKey); } catch {}
+        }
+        latest = [...base, {...latest[latest.length-1],
+          streamOwner:failed ? latest.at(-1)?.streamOwner : undefined, requestFailed:failed}];
       }
       if (!durableHandled && (ownsRequest || finishing)) {
         if (ownsRequest && activeRequestSession.current === id) {
