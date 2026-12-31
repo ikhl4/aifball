@@ -48,6 +48,12 @@ const leads=[
 type Kind=typeof leads[number][0];
 type FanTurn={club:Club;kind:Kind;query:string;today:boolean;season?:string};
 function intent(s:string):Kind|undefined {
+  if (/^(?:وش كان ترتيبهم|كم كان ترتيبه|وين وصلوا بالترتيب|هم باي مركز|اي مركز هم|كم مركزهم)$/.test(s))return 'rank';
+  if (/^(?:كم لهم من نقطه|كم نقطه معهم|كم معهم نقطه|كم عندهم نقطه|كم جمعوا من نقطه|كم حصدوا نقطه)$/.test(s))return 'points';
+  if (/^(?:كم هدف لهم|كم لهم هدف|كم سجلوا من هدف|كم جابوا من هدف|كم هدف جابوا)$/.test(s))return 'scored';
+  if (/^(?:كم دخل مرماهم|كم هدف في مرماهم|كم جا عليهم|كم عليهم هدف|كم دخل فيهم هدف|كم تلقوا هدف)$/.test(s))return 'conceded';
+  if (/^(?:من يقابلون|مين يقابلون|من يواجهون|ضد مين الجايه|من خصمهم الجاي|مين خصمهم الجاي|متي يلعبون الجايه)$/.test(s))return 'next';
+  if (/^(?:وش سووا باخر مباراه|كم خلصت اخر مباراه|كم انتهت مباراتهم الاخيره|وش كانت نتيجتهم الاخيره)$/.test(s))return 'last';
   // Exact phrases only: a fixture date, a player's signing or a trophy count
   // must never be reduced to the founding date of the club.
   if(/^(?:تاريخ تاسيس النادي|متي تاسس الفريق|تاسس اي سنه|باي سنه تاسس|باي عام تاسس|عام كم تاسس النادي|سنه كم تاسس النادي)$/.test(s))return 'founded';
@@ -126,6 +132,18 @@ export function fanTurn(input:string,previous=''):FanTurn|undefined {
   const words=subject.split(' ');
   if(words.length>19)return;
   const prior=()=>typeof previous==='string' && previous ? fanTurn(previous) : undefined;
+  // Relative changes need a specific, contiguous two-year season.
+  // Never infer a year from a reference to a single match or a calendar year.
+  if (/^و?(?:الموسم )?اللي (?:قبله|بعده)$/.test(q)) {
+    const old=prior();
+    const years=old?.season?.match(/^(?:موسم )?((?:19|20)\d{2})[/-](\d{2}|\d{4})$/);
+    if(!old || !seasonal(old.kind) || !years)return;
+    const first=Number(years[1]);
+    if(String(first+1).slice(-years[2].length)!==years[2])return;
+    const start=first+(q.endsWith('قبله')?-1:1);
+    if(start<1900||start>2098)return;
+    return make(old.club,old.kind,false,'موسم '+start+'/'+(start+1));
+  }
   if(season && !subject && !leagueOnly){
     const old=prior();
     return old && seasonal(old.kind) ? make(old.club,old.kind,false,season) : undefined;

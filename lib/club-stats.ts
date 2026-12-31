@@ -5,7 +5,7 @@ import type { Schedule } from './league-fixtures';
 import type { ClubScope } from './football-stats';
 
 type Row={name:string;pos:number;played:number;won:number;draw:number;lost:number;pts:number;gf:number;ga:number;gd:number};
-type Table={league:string;season:string;groupCount:number;rows:Row[]};
+type Table={league:string;season:string;seasonName?:string|null;groupCount:number;rows:Row[]};
 type Leaders=Awaited<ReturnType<typeof espnLeaders>>;
 const label=(s:string)=>s.replace(/[<>\[\]*_`|\r\n]/g,' ').trim();
 const number=(n:number)=>Number.isSafeInteger(n)&&n>=0;
@@ -52,6 +52,9 @@ export function renderClubStats(scope:ClubScope,table:Table,schedule?:Schedule,l
   const {code,year,club}=scope;
   if(table?.league!==code||table.groupCount!==1||!Array.isArray(table.rows)||table.rows.length<2||
       ![String(year),year+'/'+(year+1),year+'-'+(year+1),year+'/'+String(year+1).slice(2)].includes(String(table.season)))return;
+  const labelYear=table.seasonName?.match(/\b((?:19|20)\d{2})(?:[–/-](\d{2}|\d{4}))?\b/);
+  if(labelYear && (Number(labelYear[1])!==year ||
+      (labelYear[2] && String(year+1).slice(-labelYear[2].length)!==labelYear[2])))return;
   const matches=matching(club);
   const rows=table.rows.filter(r=>matches(r.name));
   if(rows.length!==1)return;
@@ -104,7 +107,7 @@ async function load(scope:ClubScope,tableOnly:boolean) {
   const leaders=tableOnly?undefined:import('./espn-leaders').then(m=>m.espnLeaders(code,year)).then(result=>{data.leaders=result;}).catch(()=>{});
   let deadline:ReturnType<typeof setTimeout>|undefined;
   try{
-    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,tableOnly?1250:1800);})]);
+    await Promise.race([Promise.all([table,games,leaders]),new Promise<void>(done=>{deadline=setTimeout(done,tableOnly?(year<new Date().getUTCFullYear()-1?3500:1250):1800);})]);
     return {...data};
   } finally {
     if(deadline!==undefined)clearTimeout(deadline);
@@ -137,4 +140,16 @@ export async function clubStatsAnswer(scope:ClubScope,signal:AbortSignal,summary
     }
     return answer;
   } catch(e) { if(signal.aborted)throw e; }
+}
+
+// Short domestic metrics can use a verified split-season table directly.
+// A calendar year on its own is ambiguous, especially across leagues.
+export function seasonScope(scope:ClubScope,season:string):ClubScope|undefined {
+  if (/^(?:هذا الموسم|الموسم الحالي)$/.test(season)) return scope;
+  if (/^الموسم (?:الماضي|السابق)$/.test(season)) return {...scope,year:scope.year-1};
+  const pair=season.match(/^(?:موسم )?((?:19|20)\d{2})[/-](\d{2}|\d{4})$/);
+  if(!pair)return;
+  const year=Number(pair[1]);
+  if(year>scope.year || String(year+1).slice(-pair[2].length)!==pair[2])return;
+  return {...scope,year};
 }
