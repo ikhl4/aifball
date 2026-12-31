@@ -12,6 +12,7 @@ import { statsFollowup, statsQuestion, summaryFixture, type SummaryFixture } fro
 import { careerExample, careerFollowup, careerQuestions } from '../lib/football-trivia';
 import { archiveTurn } from '../lib/football-archive';
 import { worldTurn, clubDetail } from '../lib/world-football';
+import { clubHistoryAnswer, riyadhDateAnswer } from '../lib/club-history-facts';
 import { fanTurn } from '../lib/fan-language';
 import { clubFollowup, clubQuestions } from '../lib/club-turn';
 import { leagueFollowup, tableQuestions, tableFollowup } from '../lib/league-followup';
@@ -79,6 +80,7 @@ interface Message {
   imageUrls?: string[];
   requestFailed?: boolean;
   liveRead?: LiveRead;
+  streamOwner?: string | null;
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
   highlightFixture?: SummaryFixture;
@@ -1036,6 +1038,11 @@ export default function FootPlayChat() {
   const followTail = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const sessionsRef = useRef<ChatSession[]>([]);
+  // Controllers belong to their chats. Changing views only detaches the UI.
+  const streams = useRef(new Map<string, {
+    controller: AbortController; owner: string | null; checkpoint: () => void;
+  }>());
+  const streamKey = 'aifball-current-stream';
   const activeRequest = useRef<AbortController | null>(null);
   const activeRequestSession = useRef<string | null>(null);
   // A server job survives iOS suspension; its identifier survives a full reload.
@@ -1245,6 +1252,11 @@ export default function FootPlayChat() {
 
   useEffect(
     () => () => {
+      for (const stream of Array.from(streams.current.values())) {
+        stream.checkpoint();
+        stream.controller.abort();
+      }
+      streams.current.clear();
       activeRequest.current?.abort();
     },
     []
@@ -1330,10 +1342,58 @@ export default function FootPlayChat() {
     void resumeLive(saved.id,saved.conversationId,restored);
   },[authLoaded,user?.id,resumeLive]);
 
+  // A lost direct POST cannot be replayed safely. Restore its last text,
+  // mark it incomplete and let the user decide whether to submit again.
+  const interrupted = useCallback((msgs: Message[]) => {
+    const last = msgs.at(-1);
+    if (!last || last.streamOwner === undefined) return msgs;
+    const note = language === 'en' ? 'Reply interrupted. Retry to request a new answer.'
+      : 'توقّف الرد قبل اكتماله. تقدر تعيد المحاولة.';
+    return [...msgs.slice(0,-1), {...last, streamOwner: undefined, requestFailed: true,
+      content: [last.content, note].filter(Boolean).join('\n\n')}];
+  }, [language]);
+
+  useEffect(() => {
+    if (!authLoaded) return;
+    for (const [id, stream] of Array.from(streams.current)) {
+      if (stream.owner === (user?.id ?? null)) continue;
+      streams.current.delete(id);
+      stream.controller.abort();
+      if (activeRequest.current === stream.controller) {
+        activeRequest.current = null;
+        activeRequestSession.current = null;
+        setLoading(false);
+        setMessages([]);
+        setCurrentSessionId('');
+        setConversationId('');
+      }
+    }
+    if (activeRequest.current && !activeRequest.current.signal.aborted) return;
+    let id: string | null = null;
+    try { id = sessionStorage.getItem(streamKey); } catch {}
+    if (!id || streams.current.has(id)) return;
+    const saved = sessionsRef.current.find(item => item.id === id);
+    if (!saved || saved.messages?.at(-1)?.streamOwner !== (user?.id ?? null)) return;
+    const restored = interrupted(saved.messages);
+    setCurrentSessionId(id);
+    setConversationId(saved.conversationId);
+    setMessages(restored);
+    saveSession(id, saved.conversationId, restored);
+    try { sessionStorage.removeItem(streamKey); } catch {}
+  }, [authLoaded, user?.id, interrupted, saveSession]);
+
+  const leaveChat = () => {
+    const running = streams.current.get(activeRequestSession.current || '');
+    if (running && running.controller === activeRequest.current) running.checkpoint();
+    else activeRequest.current?.abort();
+    activeRequest.current = null;
+    activeRequestSession.current = null;
+    try { sessionStorage.removeItem(streamKey); } catch {}
+  };
+
   const startNewChat = () => {
     try { sessionStorage.removeItem(LIVE_KEY); } catch {}
-    activeRequest.current?.abort();
-    activeRequestSession.current = null;
+    leaveChat();
 
     setLoading(false);
     setMessages([]);
@@ -1437,6 +1497,8 @@ export default function FootPlayChat() {
     const controller = activeRequest.current;
     if (!controller) return;
     const sessionId = activeRequestSession.current;
+    if (sessionId) streams.current.delete(sessionId);
+    try { sessionStorage.removeItem(streamKey); } catch {}
     activeRequest.current = null;
     activeRequestSession.current = null;
     durableJobRef.current = null;
@@ -1449,8 +1511,8 @@ export default function FootPlayChat() {
     const stopped = messages.map((message, index) =>
       index === messages.length - 1 && message.role === 'assistant' &&
       (!message.content.trim() || message.content === 'جاري البحث…')
-        ? { ...message, liveRead: undefined, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
-        : message);
+        ? { ...message, streamOwner: undefined, liveRead: undefined, content: t('تم إيقاف التوليد.', 'Generation stopped.') }
+        : index === messages.length - 1 ? {...message,streamOwner:undefined} : message);
     setMessages(stopped);
     if (sessionId) saveSession(sessionId, conversationId, stopped);
   };
@@ -1525,6 +1587,15 @@ export default function FootPlayChat() {
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
     const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
+    const instant = clubChat && !world && !detail && !era
+      ? (fan ? clubHistoryAnswer(fan.club.name, fan.kind, fan.query.endsWith(' مع المصادر')) : riyadhDateAnswer(query))
+      : undefined;
+    if (instant) {
+      const result: Message[] = [...base, { role:'assistant', content:instant, userQuery:query, clubQuery }];
+      setMessages(result);
+      saveSession(id, conversationId, result);
+      return;
+    }
     const scopedQuestion = liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
@@ -1627,8 +1698,9 @@ export default function FootPlayChat() {
     let receivedAnswer = false;
     let latest = initial;
     // Save the latest received tokens before Safari is backgrounded.
+    const ownsStream = () => streams.current.get(id)?.controller === controller;
     const persistOnBackground = () => {
-      if (!durableHandled && activeRequest.current === controller && activeRequestSession.current === id) saveSession(id, conv, latest);
+      if (!durableHandled && (ownsStream() || activeRequest.current === controller)) saveSession(id, conv, latest);
     };
     window.addEventListener('pagehide', persistOnBackground);
     document.addEventListener('visibilitychange', persistOnBackground);
@@ -1687,7 +1759,7 @@ export default function FootPlayChat() {
     // Never retry a generation or show a raw provider error to the user.
     const showRequestLimit = (status: number) => {
       if (status !== 429 && status !== 413) return false;
-      if (!controller.signal.aborted && activeRequest.current === controller) {
+      if (!controller.signal.aborted && (activeRequest.current === controller || ownsStream())) {
         update(status === 429
           ? t('وصلت الطلبات إلى الحد المسموح. انتظر قليلًا ثم أعد المحاولة.', 'Request limit reached. Wait a moment and try again.')
           : t('حجم الطلب أكبر من المسموح. قلّل حجم المرفقات أو اختصر الرسالة.', 'Request too large. Use smaller attachments or shorten the message.'));
@@ -1721,6 +1793,12 @@ export default function FootPlayChat() {
           return;
         }
       }
+      if (controller.signal.aborted) return;
+      const owner = user?.id ?? null;
+      streams.current.set(id, {controller, owner, checkpoint:persistOnBackground});
+      latest = [...base, {...initial[initial.length-1], streamOwner:owner}];
+      try { sessionStorage.setItem(streamKey,id); } catch {}
+      persistOnBackground();
       const difyFiles: {
         type: string;
         transfer_method: string;
@@ -1785,14 +1863,14 @@ export default function FootPlayChat() {
       await consumeChatStream(res.body, event => {
         if (typeof event.conversation_id === 'string' && event.conversation_id) {
           conv = event.conversation_id;
-          if (activeRequestSession.current === id) setConversationId(conv);
+          if (ownsView()) setConversationId(conv);
         }
         if (event.event === 'error' || (event.event === 'workflow_finished' &&
             (event.data as DataRecord | undefined)?.status === 'failed')) {
           throw new Error('Dify stream error');
         }
         if (event.event === 'workflow_started') workflowStarted = true;
-        if (controller.signal.aborted || activeRequest.current !== controller) return false;
+        if (controller.signal.aborted || !ownsStream()) return false;
         const phase = replyPhase(event);
         if (phase && !receivedAnswer && ownsView()) setReplyStage(phase);
         const next = streamedAnswer.apply(event);
@@ -1821,7 +1899,7 @@ export default function FootPlayChat() {
         update(t('لم يصل رد من المساعد. حاول مرة أخرى.', 'No reply was received. Try again.'));
       }
     } catch (error) {
-      if (controller.signal.aborted && activeRequest.current !== controller) return;
+      if (controller.signal.aborted && activeRequest.current !== controller && !ownsStream()) return;
       latest = latest.map((m,i)=>i===latest.length-1 ? {...m,requestFailed:true} : m);
       const aborted = controller.signal.aborted;
 
@@ -1847,8 +1925,15 @@ export default function FootPlayChat() {
       }
 
       if (renderFrame) window.cancelAnimationFrame(renderFrame);
-      if (!durableHandled && ownsRequest) {
-        if (activeRequestSession.current === id) {
+      const finishing = ownsStream();
+      if (finishing) {
+        streams.current.delete(id);
+        try { if (sessionStorage.getItem(streamKey) === id) sessionStorage.removeItem(streamKey); } catch {}
+        latest = [...base, {...latest[latest.length-1], streamOwner:undefined,
+          requestFailed:latest.at(-1)?.requestFailed || !responseDone || !receivedAnswer}];
+      }
+      if (!durableHandled && (ownsRequest || finishing)) {
+        if (ownsRequest && activeRequestSession.current === id) {
           setMessages(latest);
           activeRequestSession.current = null;
           setLoading(false);
@@ -1897,15 +1982,38 @@ export default function FootPlayChat() {
       setSidebarOpen(false);
       return;
     }
-    activeRequest.current?.abort();
-    activeRequest.current = null;
-    activeRequestSession.current = null;
+    leaveChat();
     setLoading(false);
 
+    const stream = streams.current.get(session.id);
+    if (latest.messages?.at(-1)?.streamOwner !== undefined &&
+        latest.messages.at(-1)?.streamOwner !== (user?.id ?? null)) {
+      setMessages([]);
+      setCurrentSessionId('');
+      setConversationId('');
+      setChatNotice('افتح المحادثة من الحساب الذي بدأ البحث.');
+      return;
+    }
     setCurrentSessionId(session.id);
     setConversationId(latest.conversationId || '');
     setMessages(latest.messages || []);
     setSidebarOpen(false);
+    if (stream && stream.owner === (user?.id ?? null)) {
+      activeRequest.current = stream.controller;
+      activeRequestSession.current = session.id;
+      setLoading(true);
+      try { sessionStorage.setItem(streamKey,session.id); } catch {}
+      stream.checkpoint();
+      setMessages(sessionsRef.current.find(item=>item.id===session.id)?.messages || latest.messages);
+      setConversationId(sessionsRef.current.find(item=>item.id===session.id)?.conversationId || '');
+      return;
+    }
+    if (latest.messages?.at(-1)?.streamOwner !== undefined) {
+      const restored = interrupted(latest.messages);
+      setMessages(restored);
+      saveSession(session.id, latest.conversationId, restored);
+      return;
+    }
     if (latest.messages?.at(-1)?.liveRead) {
       void resumeLive(session.id, latest.conversationId || '', latest.messages);
       return;
