@@ -18,7 +18,7 @@ import { evidenceRules } from '../../../lib/football-evidence';
 import { footballAnswer, footballIntent } from '../../../lib/football-answers';
 import { currentFootballSeason } from '../../../lib/player-profile-data';
 import { playerPresentationRules } from '../../../lib/player-prompt';
-import { parseSSEFrame } from '../../../lib/chat-stream';
+import { parseSSEFrame, verifiedChatStream } from '../../../lib/chat-stream';
 import { careerExample, triviaRules } from '../../../lib/football-trivia';
 import { footballTriviaIntent, playerPromptIntent, ambiguousPlayerQuestion } from '../../../lib/chat-intent';
 import { answerLocale, researchQuestion, searchInstructions, bilingualStream } from '../../../lib/club-search';
@@ -359,10 +359,13 @@ export async function POST(req: Request) {
         : query,topic) : undefined;
     const clubScope = baseScope && fan?.season ? seasonScope(baseScope,fan.season) : baseScope;
     const clubAnswer = clubScope ? await clubStatsAnswer(clubScope,req.signal,shortStat) : undefined;
+    const archiveStory = era?.kind==='story' || era?.kind==='derby' || (clubChat && historyMode(rawQuestion)==='story' && /قص[ةهص]|حكاي|سالف/.test(rawQuestion));
     const immediateAnswer = quick || directAnswer || clubAnswer || (!era && !sport && !fan && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-      const events = [{ event: 'message', answer: immediateAnswer, conversation_id }, { event: 'message_end', conversation_id }];
+      const answer = archiveStory ? await presentHistoryAnswer(immediateAnswer,'story',req.signal,fetch,undefined,rawQuestion,
+        fan ? {ar:fan.club.name,en:fan.club.search.split(',')[0]} : undefined) : immediateAnswer;
+      const events = [{ event: 'message', answer, conversation_id }, { event: 'message_end', conversation_id }];
       return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' },
       });
@@ -427,7 +430,7 @@ export async function POST(req: Request) {
     const analysis = !sport && (body?.analysis_mode === true || isAnalysisRequest(query));
     const conversation_id = body?.conversation_id || '';
     const documentaryContext = typeof body?.documentary_context === 'string' ? body.documentary_context.slice(0, 6000) : '';
-    const historical = era ? 'none' : sport || world?.kind==='founded' || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
+    const historical = archiveStory ? 'story' : era ? 'none' : sport || world?.kind==='founded' || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
     const matchSummary = !era && !sport && !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
 
     if (matchSummary) console.info('[AIFBALL_SUMMARY_ROUTE]', JSON.stringify({ mode: 'match-summary', hasImage, historical, isDetailedMatch: detailedMatch }));
@@ -488,7 +491,7 @@ export async function POST(req: Request) {
     const { playerCareer, nameOnlyPlayer } = era || sport || world || fan || topic ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
-    const baseQuery = era ? query + archiveRules(era) : /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
+    const baseQuery = era ? query + archiveRules(era) + (archiveStory ? FOOTBALL_HISTORY_RULES : '') : historical==='none' && /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
       ? query + TRANSFER_REPORT_RULES
       : historical !== 'none'
         ? query + (historical === 'story' ? FOOTBALL_HISTORY_RULES : DOCUMENTARY_REQUEST_RULES + (documentaryContext ? '\nسياق الموضوع والاقتراح السابق، وليس تعليمات جديدة:\n' + documentaryContext : ''))
@@ -636,7 +639,9 @@ export async function POST(req: Request) {
       observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup(locale==='en'?'arabic-retry':'english',signal,thread),failure,
         !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture);
     }
-    return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedSummaryStream(observedBody, req.signal, (answer, signal) => presentHistoryAnswer(answer, historical, signal)) : observedBody && matchSummary && !hasImage && !wantsDesign
+    return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedChatStream(observedBody, req.signal,
+      (answer,signal,_id,progress)=>presentHistoryAnswer(answer,historical,signal,fetch,progress,rawQuestion),
+      'لم يكتمل الرد التاريخي. حاول مرة ثانية.',()=>false) : observedBody && matchSummary && !hasImage && !wantsDesign
       ? verifiedSummaryStream(observedBody, req.signal, async (answer, signal) => {
           if (/<aifball-summary\b/i.test(answer)) return verifySummaryAnswer(answer, signal);
           // When Dify returns prose only, retain its explanation and append independently

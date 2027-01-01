@@ -729,7 +729,7 @@ function renderFormattedText(
       }
 
       if (name === 'aifball-documentary') {
-        const decoded = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value.replace(/&quot;/g, '"').replace(/&amp;/g, '&')]));
+        const decoded = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')]));
         elements.push(<DocumentaryVideo key={i} attrs={decoded} />);
         continue;
       }
@@ -1591,7 +1591,7 @@ export default function FootPlayChat() {
       }
     }
     const clubChat = !pinned && !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
-    const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
+    const priorClub = previousText && !/<aifball-(?!documentary)/i.test(previousText) ? lastClubQuery || '' : '';
     const resultTurn = clubChat ? resultScope(query,priorClub,requestedTeam) : undefined;
     const world = clubChat && !resultTurn ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
@@ -1599,7 +1599,8 @@ export default function FootPlayChat() {
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
     const clubQuery = pinned ? priorClub : resultTurn?.query ?? era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
-    const instant = !resultTurn && clubChat && !world && !detail && !era
+    const storyRequest = clubChat && /قص[ةهص]|قصته|حكاي|سالف|سوالف/.test(query);
+    const instant = !storyRequest && !resultTurn && clubChat && !world && !detail && !era
       ? (fan ? clubHistoryAnswer(fan.club.name, fan.kind, fan.query.endsWith(' مع المصادر')) : riyadhDateAnswer(query))
       : undefined;
     if (instant) {
@@ -1608,7 +1609,7 @@ export default function FootPlayChat() {
       saveSession(id, conversationId, result);
       return;
     }
-    const scopedQuestion = pinned ? query : resultTurn ? resultTurn.query : liveStats ? query : fixture ? statsQuestion(fixture)
+    const scopedQuestion = pinned || storyRequest ? query : resultTurn ? resultTurn.query : liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
@@ -1781,7 +1782,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (!pinned && !liveStats && !resultTurn && !requestedTeam(scopedQuestion) && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!storyRequest && !pinned && !liveStats && !resultTurn && !requestedTeam(scopedQuestion) && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;

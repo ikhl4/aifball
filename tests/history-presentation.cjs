@@ -20,10 +20,10 @@ test('history and documentary follow-ups do not hijack match summaries or new to
  assert.equal(api.historyMode('ابي ملخص مباراة باريس','يتوفر وثائقي إذا رغبت'),'none');
  assert.equal(api.historyMode('اجلبه'),'none');
 });
-test('a verified documentary is only offered as text in the initial historical answer',async()=>{
+test('a verified documentary follows the first story without a second prompt',async()=>{
  const result=await api.presentHistoryAnswer('قصة مختصرة.\n'+tag('offer'),'story',undefined,async()=>new Response(metadata()));
- assert.match(result,/قصة مختصرة/);assert.match(result,/يتوفر وثائقي/);assert.match(result,/إذا رغبت/);
- assert.doesNotMatch(result,/https:\/\/.*youtu|<aifball-documentary|iframe/);
+ assert.match(result,/قصة مختصرة/);assert.match(result,/قصة مختصرة\.\s+<aifball-documentary .*verified="true"/);
+ assert.doesNotMatch(result,/إذا رغبت|iframe/);
 });
 test('explicit request gets a verified documentary, with a watch link when embedding is disabled',async()=>{
  const result=await api.presentHistoryAnswer(tag('video'),'documentary',undefined,async()=>new Response(metadata()));
@@ -54,4 +54,46 @@ test('daily highlights put the verified video first while unverified URLs never 
  assert.equal((html.match(/aria-label="تشغيل الفيديو داخل المحادثة"/g)||[]).length,1);
  const missing=renderToStaticMarkup(React.createElement(Card,{attrs:{...attrs,video_status:'unavailable'}}));
  assert.match(missing,/تفاصيل مكتوبة/);assert.doesNotMatch(missing,/i.ytimg.com|youtube.com|<iframe/);
+});
+
+test('story lookup prefers Arabic, then English, and only renders a matching publisher',async()=>{
+ const local=require('./helpers/load-ts.cjs')()('lib/football-history');
+ for(const q of ['وش صار بديسمبر ١٩٩٥؟','عطني قصص عن كرة القدم','احك لي قصة معجزة إسطنبول']) assert.equal(local.historyMode(q),'story');
+ const ar='قانون بوسمان',en='Bosman ruling',body='قصة قانون بوسمان عام 1995.';
+ const input=body+'\n<aifball-story-topic ar="'+ar+'" en="'+en+'" />';
+ const channelId='UC'+'a'.repeat(22);
+ for(const lang of ['ar','en','wrong','missing']){
+   const calls=[];
+   const name=lang==='ar'?'قصة '+ar:en+' documentary';
+   const fetcher=async url=>{
+     calls.push(url);
+     if(url.includes('/results?')){
+       const hit={videoRenderer:{videoId:id,title:{simpleText:name},ownerText:{runs:[{text:'FIFA',navigationEndpoint:{browseEndpoint:{browseId:channelId}}}]}}};
+       return new Response('var ytInitialData = '+JSON.stringify({contents:lang==='missing'||lang!=='ar'&&url.includes('hl=ar')?[]:[hit]}));
+     }
+     return new Response(metadata().replace(title,name).replace('"author"','"lengthSeconds":"645","author"').replace('false','true').replace(channelId,lang==='wrong'?'UC'+'b'.repeat(22):channelId));
+   };
+   const progress=[];
+   const result=await local.presentHistoryAnswer(input,'story',undefined,fetcher,x=>progress.push(x));
+   assert.deepEqual(progress,[body]);
+   assert.match(calls[0],/hl=ar/);
+   assert.equal(calls.some(s=>s.includes('hl=en')),lang!=='ar');
+   if(lang==='missing'||lang==='wrong') assert.equal(result,body);
+   else {
+     assert.match(result,/duration="10:45"/);
+     assert.equal(result.split('<aifball-documentary ').length,2);
+   }
+   assert.equal(await local.presentHistoryAnswer(input,'story',undefined,fetcher,undefined,'بدون فيديو'),body);
+ }
+});
+test('story card starts as thumbnail and respects YouTube embedding restrictions',()=>{
+ const Card=require('./helpers/load-ts.cjs')()('app/components/DocumentaryVideo.tsx').default;
+ const attrs={verified:'true',title,channel,duration:'12:01',url:'https://youtu.be/'+id};
+ const html=embed=>renderToStaticMarkup(React.createElement(Card,{attrs:{...attrs,embed}}));
+ assert.match(html('true'),/تشغيل الفيديو داخل المحادثة/);
+ assert.match(html('true'),/hqdefault.jpg/);
+ assert.match(html('true'),/12:01/);
+ assert.doesNotMatch(html('false'),/<button|iframe/);
+ assert.match(html('false'),/فتح في يوتيوب/);
+ attrs.verified='false';assert.equal(html('true'),'');
 });
