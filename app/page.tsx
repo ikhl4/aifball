@@ -1,6 +1,9 @@
 
 'use client';
 
+import { requestedTeam } from '../lib/latest-match';
+import { resultScope, wantsNews } from '../lib/result-context';
+
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
@@ -1583,13 +1586,14 @@ export default function FootPlayChat() {
     }
     const clubChat = !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
     const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
-    const world = clubChat ? worldTurn(query, priorClub) : undefined;
+    const resultTurn = clubChat ? resultScope(query,priorClub,requestedTeam) : undefined;
+    const world = clubChat && !resultTurn ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
     const fan = clubChat && !world && !detail ? fanTurn(query,priorClub) : undefined;
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
-    const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
+    const clubQuery = resultTurn?.query ?? era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
-    const instant = clubChat && !world && !detail && !era
+    const instant = !resultTurn && clubChat && !world && !detail && !era
       ? (fan ? clubHistoryAnswer(fan.club.name, fan.kind, fan.query.endsWith(' مع المصادر')) : riyadhDateAnswer(query))
       : undefined;
     if (instant) {
@@ -1598,7 +1602,7 @@ export default function FootPlayChat() {
       saveSession(id, conversationId, result);
       return;
     }
-    const scopedQuestion = liveStats ? query : fixture ? statsQuestion(fixture)
+    const scopedQuestion = resultTurn ? resultTurn.query : liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
@@ -1771,7 +1775,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (!liveStats && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!liveStats && !resultTurn && !requestedTeam(scopedQuestion) && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -2498,7 +2502,7 @@ export default function FootPlayChat() {
                           </StreamingFadeContext.Provider>
                           {msg.highlightVideo && <ChatVideoCard url={msg.highlightVideo.url} title={msg.highlightVideo.title} channel={msg.highlightVideo.channel} canEmbed={msg.highlightVideo.canEmbed} isDark={isDarkMode} />}
                           {!(loading && index === messages.length - 1) &&
-                            /(?:آخر|اخر|أبرز|ابرز|جديد|عاجل|اخبار|أخبار|مستجدات|شائعات|انتقالات|صفقات|news|transfers)/i.test(msg.userQuery || '') && (
+                            wantsNews(msg.userQuery || '') && (
                               <FootballNewsCards
                                 category={/(?:انتقالات|صفقات|ميركاتو|transfers)/i.test(msg.userQuery || '') ? 'transfers' : 'general'}
                                 isDark={isDarkMode}

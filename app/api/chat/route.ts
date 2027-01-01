@@ -33,6 +33,7 @@ import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } 
 import { liveStatsTeams } from '../../../lib/live-stats-intent';
 import { liveStatsAnswer } from '../../../lib/live-stats';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
+import { resultScope } from '../../../lib/result-context';
 import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
 import { isDetailedMatchQuery, withMatchReportPresentation, withMatchConversationContext } from '../../../lib/match-report-prompt';
@@ -298,6 +299,7 @@ export async function POST(req: Request) {
     }
     const clubChat = plainRequest && !english && !sportContext(rawQuestion);
     const previousClub = typeof body.prior_question==='string' ? body.prior_question : '';
+    const resultTurn = clubChat ? resultScope(rawQuestion,previousClub,requestedTeam) : undefined;
     const world = clubChat ? worldTurn(rawQuestion, previousClub) : undefined;
     const detail = clubChat && !world ? clubDetail(rawQuestion,previousClub) : undefined;
     const fan = clubChat && !world && !detail ? fanTurn(rawQuestion,previousClub) : undefined;
@@ -305,6 +307,27 @@ export async function POST(req: Request) {
     // current-match provider must never silently retarget a historical query.
     const era = clubChat && !world && !detail && !fan ? archiveTurn(rawQuestion,previousClub) : undefined;
     const query = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? rawQuestion;
+    const directTeam = resultTurn?.team ?? (clubChat && !era && !world ? requestedTeam(query) : null);
+    if (directTeam) {
+      const found = await latestVerifiedMatch(directTeam, req.signal, resultTurn);
+      const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
+      // Never send a recognized latest-match question to a second, slow Dify
+      // discovery path after a provider failure.
+      const answer = found.rejected
+        ? 'بيانات أحدث مباراة لـ' + directTeam + ' ناقصة أو متعارضة، لذلك تعذّر تأكيد النتيجة. لن أعرض نتيجة أقدم على أنها الأحدث.'
+        : found.match
+          ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\n\nهذه أحدث نتيجة تأكدت منها، وتغطية بعض البطولات غير مكتملة.')
+          : resultTurn?.opponent
+            ? 'ما قدرت أؤكد نتيجة مباراة '+directTeam+' ضد '+resultTurn.opponent+(resultTurn.day?' بتاريخ '+resultTurn.day:'')+'.'
+          : found.complete
+            ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
+            : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
+      console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
+      const events = [{event:'message',answer,conversation_id},{event:'message_end',conversation_id}];
+      return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
+        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'}
+      });
+    }
     const topic=plainRequest && !era && !world && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
     const verified=era ? archiveAnswer(era) : world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
@@ -328,27 +351,6 @@ export async function POST(req: Request) {
       const events = [{ event: 'message', answer: immediateAnswer, conversation_id }, { event: 'message_end', conversation_id }];
       return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' },
-      });
-    }
-    // Fast path: same ESPN scoreboard data family used by the live match center.
-    // Never claim a latest result when one of the relevant competitions failed.
-    const directTeam = !era && !sport && !english && !hasImage ? requestedTeam(query) : null;
-    if (directTeam) {
-      const found = await latestVerifiedMatch(directTeam, req.signal);
-      const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-      // Never send a recognized latest-match question to a second, slow Dify
-      // discovery path after a provider failure.
-      const answer = found.rejected
-        ? 'بيانات أحدث مباراة لـ' + directTeam + ' ناقصة أو متعارضة، لذلك تعذّر تأكيد النتيجة. لن أعرض نتيجة أقدم على أنها الأحدث.'
-        : found.match
-          ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\n\n**تنبيه:** بعض البطولات لم تستجب؛ هذه أحدث نتيجة عُثر عليها، وليست بالضرورة آخر مباراة في جميع البطولات.')
-          : found.complete
-            ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
-            : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
-      console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
-      const events = [{event:'message',answer,conversation_id},{event:'message_end',conversation_id}];
-      return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
-        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'}
       });
     }
     // Direct, bounded ESPN lookup for explicit latest-match questions. Fallback to Dify on failure.

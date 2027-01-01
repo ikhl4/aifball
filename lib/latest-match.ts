@@ -1,6 +1,10 @@
 import { COMPETITIONS } from './competitions';
 
-type Match = { date: string; league: string; competition: string; home: string; away: string; homeScore: number; awayScore: number; id: string };
+import { footballNameInArabic } from './football-names-ar';
+import type { ResultScope } from './result-context';
+
+const teamIds:Record<string,number>={'الاتحاد':2276,'الهلال':929,'الأهلي':8346,'النصر':817,'برشلونة':83,'ريال مدريد':86,'مانشستر سيتي':382,'ليفربول':364,'أرسنال':359,'باريس سان جيرمان':160,'بايرن ميونخ':132};
+type Match = { subjectHome:boolean; round?:number; date: string; league: string; competition: string; home: string; away: string; homeScore: number; awayScore: number; id: string };
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u064b-\u065f]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const aliases: Record<string,string[]> = {
   'الاتحاد':['al ittihad','al-ittihad','الاتحاد'], 'الهلال':['al hilal','al-hilal','الهلال'],
@@ -70,6 +74,8 @@ function extract(event:any,league:string,team:string,start:number,end:number):Ca
   const wanted = [...(aliases[team] || []), ...(providerNames[team] || [])].map(norm);
   const matches = (name:string) => wanted.includes(norm(name).replace(/^(fc|cf) /,'').replace(/ (fc|cf|sfc)$/,''));
   if (!matches(h) && !matches(a)) return null;
+  const subject = matches(h) ? home : away;
+  if (subject.team.id != null && Number(subject.team.id)!==teamIds[team]) return null;
   const statuses = [comp?.status?.type, event?.status?.type].filter(Boolean);
   if (!statuses.some(s => s.completed === true || s.state === 'post')) return null;
   const date = event?.date;
@@ -82,24 +88,50 @@ function extract(event:any,league:string,team:string,start:number,end:number):Ca
       /POSTPON|CANCEL|SUSPEND|ABANDON|DELAY|IN_PROGRESS|SCHEDULED|HALFTIME/i.test(s.name || ''))) return invalid;
   const hs = scoreValue(home.score), as = scoreValue(away.score);
   if (hs === null || as === null) return invalid;
-  return {time, id, match:{date,league,competition:COMPETITIONS[league]?.ar || league,
+  return {time, id, match:{subjectHome:matches(h),date,league,competition:COMPETITIONS[league]?.ar || league,
     home:h,away:a,homeScore:hs,awayScore:as,id}};
 }
-export async function latestVerifiedMatch(team:string,signal?:AbortSignal):Promise<{match:Match|null;complete:boolean; rejected?:boolean}> {
- const leagues=competitionsByTeam(team),end=new Date(),start=new Date(end.getTime()-35*86400000);
- const dates=start.toISOString().slice(0,10).replace(/-/g,'')+'-'+end.toISOString().slice(0,10).replace(/-/g,'');
+const localDay=(time:number)=>new Date(time+10800000).toISOString().slice(0,10);
+const arabic=(name:string)=>footballNameInArabic(name) || name;
+async function addRound(m:Match) {
+ if(m.league!=='ksa.1')return;
+ const {default:calendar}=await import('./fixtures-2026/ksa.1.json');
+ const day=localDay(Date.parse(m.date));
+ const row=calendar.rows.find(([,date,,h,a])=>date===day && calendar.ar[Number(h)]===arabic(m.home) && calendar.ar[Number(a)]===arabic(m.away));
+ if(row)m.round=Number(row[0]);
+}
+export async function latestVerifiedMatch(team:string,signal?:AbortSignal,scope?:ResultScope):Promise<{match:Match|null;complete:boolean; rejected?:boolean}> {
+ const leagues=competitionsByTeam(team),end=new Date();
+ const start=scope?.day ? Date.parse(scope.day+'T00:00:00+03:00') : end.getTime()-35*86400000;
+ const until=Math.min(end.getTime(),scope?.day ? start+86400000-1 : Infinity);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
  const abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try {
-  const result=await Promise.allSettled(leagues.map(async league=>{
-   const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+encodeURIComponent(league)+'/scoreboard?dates='+dates+'&limit=500';
+  // A club schedule spans cups and leagues. Fall back to individual schedules
+  // when the aggregate feed lacks competition metadata or is unavailable.
+  const schedule=async (league:string):Promise<Candidate[]>=>{
+   const url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+league+'/teams/'+teamIds[team]+'/schedule';
    const response=await fetch(url,{signal:controller.signal,cache:'no-store'});
    if(!response.ok)throw Error('HTTP '+response.status);
-   const data=await response.json();if(!Array.isArray(data.events))throw Error('INVALID_EVENTS');
-   return data.events.map((e:any)=>extract(e,league,team,start.getTime(),end.getTime())).filter((m:Candidate|null):m is Candidate=>m!==null) as Candidate[];
-  }));
-  const complete=result.every(r=>r.status==='fulfilled');
-  const candidates = result.flatMap(r => r.status === 'fulfilled' ? r.value : []).sort((a,b) => b.time-a.time);
+   const data=await response.json();
+   if(!Array.isArray(data.events) || (data.team?.id!=null && Number(data.team.id)!==teamIds[team]))throw Error('INVALID_EVENTS');
+   if(league==='all' && (!data.events.length || data.events.some((e:any)=>!e?.league?.slug)))throw Error('NO_LEAGUE');
+   return data.events.map((e:any)=>extract(e,e.league?.slug || league,team,start,until)).filter(Boolean);
+  };
+  let candidates:Candidate[],complete=true;
+  try { candidates=await schedule('all'); }
+  catch {
+   if(controller.signal.aborted)return {match:null,complete:false};
+   const result=await Promise.allSettled(leagues.map(schedule));
+   complete=result.every(r=>r.status==='fulfilled');
+   candidates=result.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  }
+  if(scope?.opponent)candidates=candidates.filter(({match:m})=>{
+    if(!m)return true;
+    const other=m.subjectHome?m.away:m.home;
+    return [other,arabic(other)].some(n=>norm(n)===norm(scope.opponent));
+  });
+  candidates.sort((a,b)=>b.time-a.time);
   const first = candidates[0];
   if (!first) return {match:null,complete};
   const current = first.match;
@@ -111,11 +143,15 @@ export async function latestVerifiedMatch(team:string,signal?:AbortSignal):Promi
       norm(other.away) !== norm(current.away) || other.homeScore !== current.homeScore ||
       other.awayScore !== current.awayScore;
   })) return {match:null, complete:false, rejected:true};
+  try { await addRound(current); } catch { /* Optional round metadata must never hide a verified score. */ }
   return {match:current,complete};
  }catch{return {match:null,complete:false};}
  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 export function latestMatchText(team:string,m:Match):string {
- const day=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',year:'numeric',month:'long',day:'numeric'}).format(new Date(m.date));
- return '**آخر مباراة مكتملة عُثر عليها — '+team+'**\n\n**'+m.home+' '+m.homeScore+' – '+m.awayScore+' '+m.away+'**\n\n**البطولة:** '+m.competition+'\n\n**التاريخ:** '+day+'\n\n**المصدر:** ESPN · نتيجة مكتملة ضمن البطولات التي تم فحصها.';
+ const day=new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(new Date(m.date));
+ const other=arabic(m.subjectHome?m.away:m.home);
+ const [us,them]=m.subjectHome?[m.homeScore,m.awayScore]:[m.awayScore,m.homeScore];
+ const result=us===them?'تعادل **'+team+'** مع **'+other+'**':us>them?'فاز **'+team+'** على **'+other+'**':'خسر **'+team+'** أمام **'+other+'**';
+ return result+' بنتيجة **'+us+'–'+them+'**.\n\n'+m.competition+(m.round?' · الجولة '+m.round:'')+' · '+day;
 }
