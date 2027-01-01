@@ -33,7 +33,8 @@ import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } 
 import { liveStatsTeams } from '../../../lib/live-stats-intent';
 import { liveStatsAnswer } from '../../../lib/live-stats';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
-import { resultScope } from '../../../lib/result-context';
+import { resultDetails } from '../../../lib/result-details';
+import { resultScope, resultDetail } from '../../../lib/result-context';
 import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
 import { isDetailedMatchQuery, withMatchReportPresentation, withMatchConversationContext } from '../../../lib/match-report-prompt';
@@ -299,6 +300,16 @@ export async function POST(req: Request) {
     }
     const clubChat = plainRequest && !english && !sportContext(rawQuestion);
     const previousClub = typeof body.prior_question==='string' ? body.prior_question : '';
+    const pinned = clubChat ? summaryFixture(body.result_fixture) : undefined;
+    const kind = pinned && resultDetail(rawQuestion);
+    if (pinned?.event && pinned.date && kind) {
+      const answer = await resultDetails(pinned,kind,req.signal);
+      const conversation_id = typeof body.conversation_id==='string' ? body.conversation_id : '';
+      const events = [{event:'message',answer,conversation_id,result_fixture:pinned},{event:'message_end',conversation_id}];
+      return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''), {
+        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'}
+      });
+    }
     const resultTurn = clubChat ? resultScope(rawQuestion,previousClub,requestedTeam) : undefined;
     const world = clubChat ? worldTurn(rawQuestion, previousClub) : undefined;
     const detail = clubChat && !world ? clubDetail(rawQuestion,previousClub) : undefined;
@@ -323,7 +334,10 @@ export async function POST(req: Request) {
             ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
             : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
       console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
-      const events = [{event:'message',answer,conversation_id},{event:'message_end',conversation_id}];
+      const m = found.match;
+      const result_fixture = m ? summaryFixture({home:m.home,away:m.away,event:m.id,league:m.league,
+        date:new Date(Date.parse(m.date)+10800000).toISOString().slice(0,10)}) : undefined;
+      const events = [{event:'message',answer,conversation_id,result_fixture},{event:'message_end',conversation_id}];
       return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
         headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'}
       });
