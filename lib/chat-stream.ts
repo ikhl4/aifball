@@ -16,6 +16,10 @@ export function parseSSEFrame(frame: string): ChatEvent | null {
 export function createChatAnswer() {
   let answer = '', seed = '', card = '', agent = false;
   return {
+    retiredTag() {
+      const tags = answer.match(/<aifball-player\b[^>]*>/gi) || [];
+      return tags.length === 1 && isRetiredPlayerTag(tags[0]) ? tags[0] : undefined;
+    },
     apply(event: ChatEvent): string | null {
       if (typeof event.answer !== 'string') return null;
       if (event.event === 'aifball_player_seed') { seed = event.answer; card = seed; }
@@ -23,7 +27,7 @@ export function createChatAnswer() {
       else if (event.event === 'agent_message') { agent = true; answer += event.answer; }
       else if (event.event === 'message') answer = agent ? event.answer : answer + event.answer;
       else return null;
-      if (!seed) return hideRetiredPlayerCard(answer);
+      if (!seed || /<aifball-documentary\b[^>]*verified="true"/i.test(answer)) return hideRetiredPlayerCard(answer);
       // Render one independent card on its own line, even when the Agent wraps
       // its tag in prose/fences or omits it from a final message. Moderation still
       // replaces all model prose; the app-owned lookup widget remains separate.
@@ -95,12 +99,20 @@ export async function consumeChatStream(stream: ReadableStream<Uint8Array>, onEv
   }
 }
 
+export function withoutVideoHint(text:string) {
+  const start=text.lastIndexOf('<');
+  if(start<0) return text;
+  const tail=text.slice(start).toLowerCase();
+  return '<aifball-story-topic'.startsWith(tail) || tail.startsWith('<aifball-story-topic')
+    ? text.slice(0,start).trimEnd() : text;
+}
+
 /** The page stops reading on workflow_finished. Hold both completion events
  * until the verified answer is ready, but let progress and media pass through.
  * Direct chat and moderation replies can end without ever starting a workflow.
  */
 export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal: AbortSignal | undefined,
-  verify: (answer: string, signal: AbortSignal, conversationId?: string, progress?: (value: string) => void, onRetry?: () => void) => Promise<string>, failure: string,
+  verify: (answer: string, signal: AbortSignal, conversationId?: string, progress?: (value: string) => void, onRetry?: () => void, retiredTag?: string) => Promise<string>, failure: string,
   allowPreview?: (value:string) => boolean) {
   const lifetime = new AbortController();
   const abort = () => lifetime.abort();
@@ -139,10 +151,11 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
           if (next !== null) {
             answer = next; meta = event;
             if (allowPreview) {
+              const preview = withoutVideoHint(answer);
               if (event.event === 'message_replace') {
-                publish(allowPreview(answer) ? answer : '');
-              } else if (allowPreview(answer)) {
-                if (!visible || !answer.startsWith(visible) || answer.length-visible.length>=8 || /[.!؟?\n]$/.test(answer)) publish(answer);
+                publish(allowPreview(preview) ? preview : '');
+              } else if (allowPreview(preview)) {
+                if (!visible || !preview.startsWith(visible) || preview.length-visible.length>=8 || /[.!؟?\n]$/.test(preview)) publish(preview);
               } else if (visible) publish('');
             }
           }
@@ -157,7 +170,7 @@ export function verifiedChatStream(upstream: ReadableStream<Uint8Array>, signal:
         if (!end || (started && !finish)) throw Error('INCOMPLETE_STREAM');
         const conversation=meta.conversation_id||end.conversation_id;
         const verified = await verify(answer, lifetime.signal, typeof conversation==='string'?conversation:undefined, allowPreview ? publish : undefined,
-          () => { if (!lifetime.signal.aborted) send({event:'aifball_lookup_retry'}); });
+          () => { if (!lifetime.signal.aborted) send({event:'aifball_lookup_retry'}); }, accumulated.retiredTag());
         if (lifetime.signal.aborted) throw Error('ABORTED');
         if (allowPreview && visible) publish(verified);
         else send({ ...meta, event: 'message', answer: verified });

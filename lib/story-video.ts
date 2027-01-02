@@ -15,11 +15,13 @@ const valid = (s:string) => /^[\p{L}\p{N}\p{M} '’.-]{3,80}$/u.test(s) && key(s
 type Candidate = {id:string;title:string;channel:string;channelId?:string};
 
 export async function storyVideo(story:string, topic:StoryTopic|undefined, supplied:Candidate[],
-  signal:AbortSignal|undefined, fetcher:typeof fetch) {
+  signal:AbortSignal|undefined, fetcher:typeof fetch, documentaryOnly=false) {
   const controller=new AbortController();
   const stop=()=>controller.abort();
   const timer=setTimeout(stop,6500);
   signal?.addEventListener('abort',stop,{once:true});
+  const documentary = (title:string) => /وثائقي|وثايقي|قصة|قصه|مسيرة|حكاية|سيرة|documentary|story|biography|career|film/i.test(title)
+    && !/ملخص|اهداف|أهداف|مباشر|highlights|#shorts|gaming|efootball/i.test(title);
   const seen=new Set<string>();
   async function read(path:string,variable:string) {
     if(signal?.aborted || controller.signal.aborted) return;
@@ -29,7 +31,7 @@ export async function storyVideo(story:string, topic:StoryTopic|undefined, suppl
     if(html.length<=4_000_000) return pageJson(html,variable);
   }
   async function verify(v:Candidate,subject?:string) {
-    if(seen.has(v.id) || !/^[\w-]{11}$/.test(v.id) || !v.title || !v.channel) return;
+    if((documentaryOnly && !documentary(v.title)) || seen.has(v.id) || !/^[\w-]{11}$/.test(v.id) || !v.title || !v.channel) return;
     seen.add(v.id);
     try {
       const p=await read('watch?v='+v.id,'ytInitialPlayerResponse');
@@ -58,7 +60,7 @@ export async function storyVideo(story:string, topic:StoryTopic|undefined, suppl
       try {
         const terms=subject+(lang==='ar'?' كرة القدم قصة وثائقي':' football documentary');
         const data=await read('results?hl='+lang+'&search_query='+encodeURIComponent(terms),'ytInitialData');
-        const hits=youtubeSearchEntries(data).filter(v=>v.channelId && v.channelName &&
+        const hits=youtubeSearchEntries(data).filter(v=>(!documentaryOnly || documentary(v.title)) && v.channelId && v.channelName &&
           !/مباشر|بلايستيشن|gaming|efootball|EA FC|#shorts/i.test(v.title) &&
           /قصة|قصه|وثائقي|حكاية|تاريخ|أسطورة|معجزة|ملخص|مسيرة|history|story|documentary|legend|miracle|highlights|career|film|derby|football/i.test(v.title) && key(v.title).includes(key(subject)) &&
           !/فيفا \d\d|توقعات/i.test(v.title) &&

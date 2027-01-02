@@ -27,7 +27,7 @@ import { answerLocale, researchQuestion, searchInstructions, bilingualStream } f
 import { verifiedSummaryStream, verifySummaryAnswer } from '../../../lib/verified-summary';
 import { posterIntent } from '../../../lib/match-card-data';
 import { buildSingleMatchHighlights } from '../../../lib/single-match-highlights';
-import { historyMode, FOOTBALL_HISTORY_RULES, DOCUMENTARY_REQUEST_RULES, presentHistoryAnswer } from '../../../lib/football-history';
+import { autoDocumentary, AUTO_VIDEO_RULES, historyMode, FOOTBALL_HISTORY_RULES, DOCUMENTARY_REQUEST_RULES, presentHistoryAnswer } from '../../../lib/football-history';
 import { summaryFixture, statsQuestion } from '../../../lib/match-followup';
 import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } from '../../../lib/dated-match-report';
 import { liveStatsTeams } from '../../../lib/live-stats-intent';
@@ -363,10 +363,16 @@ export async function POST(req: Request) {
     const immediateAnswer = quick || directAnswer || clubAnswer || (!era && !sport && !fan && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-      const answer = archiveStory ? await presentHistoryAnswer(immediateAnswer,'story',req.signal,fetch,undefined,rawQuestion,
-        fan ? {ar:fan.club.name,en:fan.club.search.split(',')[0]} : undefined) : immediateAnswer;
-      const events = [{ event: 'message', answer, conversation_id }, { event: 'message_end', conversation_id }];
-      return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+      const events = [{ event: 'message', answer:immediateAnswer, conversation_id }, { event: 'message_end', conversation_id }];
+      const frames = events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('');
+      const narrative = archiveStory || (era?.kind==='profile' && era.entity==='Bobby Charlton');
+      const stream = narrative ? verifiedChatStream(new Response(frames).body!, req.signal,
+        (answer,signal,_id,progress)=> archiveStory
+          ? presentHistoryAnswer(answer,'story',signal,fetch,progress,rawQuestion,
+              fan ? {ar:fan.club.name,en:fan.club.search.split(',')[0]} : undefined)
+          : autoDocumentary(answer,rawQuestion,signal,undefined,progress),
+        'تعذّر إكمال السرد.',()=>false) : frames;
+      return new Response(stream, {
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' },
       });
     }
@@ -543,6 +549,8 @@ export async function POST(req: Request) {
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
     const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
       !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
+    const autoVideo = bilingual && clubChat && !analysis && !detailedMatch && !upcomingFixture &&
+      (!clubNews || /موقعة|معجزة|كارثة|ريمونتادا|نهائي|(?:19|20)\d{2}|[١٢][٠-٩]{3}/.test(query));
     const researchBudget = bilingual && !era && !analysis && !matchSummary && !detailedMatch ? '\nللبحث المفتوح، ابدأ باستعلام دقيق واحد. لا تكرر استعلامًا أو قراءة صفحة سبق فحصها. توقف عند كفاية الدليل بعد التحقق المطلوب، ووسّع البحث فقط لسد نقص أو تعارض. أعط الإجابة مباشرة دون وصف خطواتك.\n' : '';
     const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
       ? query + sportsPrompt(sportContext(query)?query:topic||query,Boolean(conversation_id||topic)) + accuracyRules + OUTPUT_LANGUAGE_RULES
@@ -552,7 +560,7 @@ export async function POST(req: Request) {
       ? (fan && fan.kind!=='stats' ? '' : replyStyle(query,Boolean(conversation_id||topic))) : '';
     const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => monitorSearch(stage??'agent',()=>fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+researchBudget+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+(autoVideo ? AUTO_VIDEO_RULES : '')+researchBudget+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
     }),signal);
 
@@ -637,7 +645,8 @@ export async function POST(req: Request) {
     if(observedBody && bilingual) {
       const failure=english?'Could not verify the requested information.':'تعذّر التحقق من المعلومات المطلوبة الآن.';
       observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup(locale==='en'?'arabic-retry':'english',signal,thread),failure,
-        !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture);
+        !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture,
+        autoVideo ? (answer,signal,tag,progress)=>autoDocumentary(answer,rawQuestion,signal,tag,progress) : undefined);
     }
     return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedChatStream(observedBody, req.signal,
       (answer,signal,_id,progress)=>presentHistoryAnswer(answer,historical,signal,fetch,progress,rawQuestion),
