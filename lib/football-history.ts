@@ -27,6 +27,9 @@ export const DOCUMENTARY_REQUEST_RULES = `
 - افتح المصدر المطابق وتحقق من عنوان الفيديو والناشر وصلته بالموضوع؛ لا تنشئ معرف فيديو ولا تنقل رابطاً من الذاكرة. أخرج مقطعاً واحداً موثقاً فقط بوسم <aifball-documentary title="عنوان الفيديو كما في يوتيوب" channel="اسم القناة كما في يوتيوب" url="رابط الفيديو المباشر" /> في سطر مستقل بعد وصف قصير لأهميته. لا تكرر رابط يوتيوب خاماً خارج الوسم.
 - إذا تعذر العثور على رابط مطابق أو التحقق منه، قل ذلك بوضوح دون وعد بوجوده أو إرفاق مقطع عشوائي. منع التضمين لا يعني غياب الفيديو؛ المشاهدة على يوتيوب بديل مناسب.
 `;
+export const AUTO_VIDEO_RULES = `
+إذا كان الرد سرداً عن مسيرة لاعب تأكد اعتزاله اللعب أو واقعة كروية تاريخية محددة، حتى لو ورد الاسم وحده، اذكر الاسم المميز في السرد ثم أضف بنهايته فقط <aifball-story-topic ar="الاسم كما في النص" en="الاسم بالإنجليزية" />. ميّز الواقعة بالسنة عند الحاجة. لا تنسخ سؤال المستخدم أو بياناته ولا تضع روابط فيديو. لا تضف الوسم للنشط أو لسؤال رقمي أو خبر أو عند طلب نص فقط.
+`;
 const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 /** Do not expose model-supplied video URLs until publisher metadata has been read. */
 export async function presentHistoryAnswer(answer: string, mode: HistoryMode, signal?: AbortSignal, fetcher: typeof fetch = fetch, progress?: (s:string)=>void, question = '', club?: {ar:string;en:string}): Promise<string> {
@@ -49,4 +52,30 @@ export async function presentHistoryAnswer(answer: string, mode: HistoryMode, si
   const card=await storyVideo(clean,topic,candidates,signal,fetcher);
   if(card) return [clean,card].filter(Boolean).join('\n\n');
   return mode==='documentary' && tags.length ? clean+'\n\nتعذّر التحقق من رابط الوثائقي حاليًا.' : clean;
+}
+
+// Use the final answer only. Never send the user's free-form question to YouTube.
+export async function autoDocumentary(answer:string, question:string, signal:AbortSignal,
+  retiredTag?:string, progress?:(value:string)=>void, fetcher:typeof fetch=fetch) {
+  const hint=answer.match(/<aifball-story-topic\b([^>]*)>/i);
+  const clean=answer.replace(/<aifball-story-topic\b[^>]*(?:>|$)/gi,'').trimEnd();
+  const q=normalize(question).trim();
+  if (signal.aborted || clean.length<55 || /<aifball-|youtu(?:be\.com|\.be)/i.test(clean) ||
+    /^(?:كم|متي|هل|نتيجة|موعد|احصا|ترتيب|من سجل|من فاز|ما نتيجة|تاريخ ميلاد)\s|بدون|من غير|نص فقط|لا (?:تضيف|تحط|ترفق|ابي)|ملخص|تشكيل|اخبار|قارن|مقارنة/.test(q)) return clean;
+  const attr=(tag:string,field:string)=>decode(tag.match(new RegExp('\\s'+field+'\\s*=\\s*"([^"]+)"','i'))?.[1]||'');
+  const namedPlayer=question.replace(/^(?:(?:من هو|نبذة عن|كلمني عن|تكلم عن|معلومات عن) )?(?:اللاعب )?(?:المعتزل )?/,'').replace(/[؟?.!]+$/,'').trim();
+  const retired=/اعتزل (?:لعب )?كرة القدم|اعتزل اللعب|بعد اعتزاله|لاعب (?:كرة قدم )?سابق|لاعب معتزل/.test(normalize(clean));
+  const name=attr(retiredTag||'','name') || (retired && /^[ء-ي]+(?: [ء-ي]+){0,3}$/.test(namedPlayer) ? namedPlayer : '');
+  const ar=attr(hint?.[1]||'','ar');
+  const en=attr(hint?.[1]||'','en');
+  const known=knownStory(question) ?? (clean.includes('بوبي تشارلتون') && /بوبي|charlton/i.test(question) ? knownStory(clean) : undefined);
+  const event=clean.match(/(?:كارثة|معجزة|موقعة|ملحمة|ريمونتادا|مأساة) [ء-ي]+(?: (?:[12]\d{3}|[١٢][٠-٩]{3}))?/g)?.find(label=>normalize(question).includes(normalize(label)));
+  const topic=known ?? (name && clean.includes(name) ? {ar:name,en:attr(retiredTag||'','lookup_name') || (ar===name?en:'')} :
+    ar ? {ar,en} : event ? {ar:event,en:''} : undefined);
+  if(!topic || !clean.includes(topic.ar) || /[0-9٠-٩۰-۹]{6,}/.test(topic.ar+topic.en)) return clean;
+  progress?.(clean);
+  try {
+    const card=await storyVideo(clean,topic,[],signal,fetcher,true);
+    return card && !signal.aborted ? clean+'\n\n'+card : clean;
+  } catch { return clean; }
 }

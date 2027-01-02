@@ -1,3 +1,4 @@
+import { withoutVideoHint } from './chat-stream';
 import { worldSearch } from './world-football';
 import { clubMentions } from './football-names-ar';
 import { preferredAnswerLanguage } from './app-language';
@@ -89,12 +90,13 @@ function canStreamProse(answer:string) {
 // A completed lookup with no evidence can trigger ONE alternate-language search.
 // Never replay a failed dispatch, a partial stream, a paid background job, or an upload.
 export function bilingualStream(first:ReadableStream<Uint8Array>, signal:AbortSignal,
-  alternateSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string, progressive=false) {
-  return verifiedChatStream(first,signal,async (answer,active,conversation,progress,onRetry)=>{
+  alternateSearch:(signal:AbortSignal,conversation?:string)=>Promise<Response>, failure:string, progressive=false,
+  enrich?: (answer:string, signal:AbortSignal, retiredTag?:string, progress?:(s:string)=>void)=>Promise<string>) {
+  return verifiedChatStream(first,signal,async (answer,active,conversation,progress,onRetry,retiredTag)=>{
     if(active.aborted)return answer;
     if(!noEvidence(answer)) {
       if(answer.includes(miss))throw Error('INVALID_SEARCH_MARKER');
-      return answer;
+      return enrich ? enrich(answer,active,retiredTag,progress) : answer;
     }
     onRetry?.();
     const response=await alternateSearch(active,conversation);
@@ -112,10 +114,10 @@ export function bilingualStream(first:ReadableStream<Uint8Array>, signal:AbortSi
       const next=result.apply(event);
       if(next!==null) {
         text=next;
-        if(progress)progress(canStreamProse(text)?text:'');
+        if(progress && progressive) { const preview=withoutVideoHint(text); progress(canStreamProse(preview)?preview:''); }
       }
     },undefined,{signal:active});
     if(!ended || (started&&!finished) || !text.trim() || text.includes(miss))throw Error('SEARCH_INCOMPLETE');
-    return text;
-  },failure,progressive?canStreamProse:undefined);
+    return enrich ? enrich(text,active,result.retiredTag(),progress) : text;
+  },failure,progressive ? canStreamProse : enrich ? ()=>false : undefined);
 }

@@ -97,3 +97,40 @@ test('story card starts as thumbnail and respects YouTube embedding restrictions
  assert.match(html('false'),/فتح في يوتيوب/);
  attrs.verified='false';assert.equal(html('true'),'');
 });
+
+test('automatic documentary follows prose for a bare name, retired player or historical event',async()=>{
+ for(const [query,subject,prose] of [
+   ['بوبي تشارلتون','بوبي تشارلتون',''],
+   ['هيرنان كريسبو','هيرنان كريسبو','<aifball-player name="هيرنان كريسبو" status="retired" />هيرنان كريسبو مهاجم أرجنتيني لعب في إيطاليا ثم اعتزل كرة القدم وتولى التدريب.'],
+   ['وش صار في كارثة ميونخ؟','كارثة ميونخ','وقعت كارثة ميونخ سنة 1958 وغيّرت تاريخ مانشستر يونايتد والفريق الذي أعاد بناءه بعد الحادث.'],
+   ['نهائي إسطنبول 2005','نهائي إسطنبول 2005','شهد نهائي إسطنبول 2005 عودة ليفربول أمام ميلان بعد التأخر بثلاثة أهداف في الشوط الأول.\n<aifball-story-topic ar="نهائي إسطنبول 2005" en="Istanbul final 2005" />']
+ ]){
+  const name='وثائقي '+subject,channelId='UC'+'a'.repeat(22);
+  const fetch=async(url,init)=>{
+   if(!String(url).includes('youtube.com'))return new Response('data: '+JSON.stringify({event:'message',answer:prose})+'\n\ndata: {"event":"message_end"}\n\n');
+   if(url.includes('/results?')){
+    const hit={videoRenderer:{videoId:id,title:{simpleText:name},ownerText:{runs:[{text:channel,navigationEndpoint:{browseEndpoint:{browseId:channelId}}}]}}};
+    return new Response('var ytInitialData = '+JSON.stringify({contents:[hit]}));
+   }
+   return new Response(metadata().replace(title,name));
+  };
+  const local=require('./helpers/load-ts.cjs')({'next/server':{NextResponse:Response}},{fetch,TransformStream,process:{env:{DIFY_API_KEY:'test'}}});
+  const res=await local('app/api/chat/route').POST(new Request('https://local.invalid/api/chat',{method:'POST',body:JSON.stringify({query,language:'ar'})}));
+  assert.equal(res.status,200,query);
+  const frames=(await res.text()).trim().split('\n\n').map(f=>JSON.parse(f.slice(6)));
+  const parts=frames.filter(f=>f.event==='message').map(f=>f.answer);
+  assert.ok(parts[0]?.includes(subject),query);
+  assert.equal(parts.length,2,query);
+  assert.match(parts[1],/^\s*<aifball-documentary .*verified="true"/,query);
+  assert.doesNotMatch(parts.join(''),/story-topic|lookup_pending/);
+ }
+});
+test('skip opt-outs, stats, active cards and unrelated topics',async()=>{
+ const plain='بوبي تشارلتون لعب في مانشستر يونايتد وكان من أبرز اللاعبين في تاريخ النادي الإنجليزي.';
+ let calls=0;
+ for(const [query,body] of [['بوبي تشارلتون بدون فيديو',plain],['كم سجل بوبي تشارلتون',plain],['بوبي تشارلتون','<aifball-player name="لاعب" />'+plain],['لاعب',plain+'<aifball-story-topic ar="لاعب آخر" />']]){
+   const result=await api.autoDocumentary(body,query,new AbortController().signal,undefined,undefined,async()=>{calls++;throw Error()});
+   assert.doesNotMatch(result,/story-topic|documentary/);
+ }
+ assert.equal(calls,0);
+});
