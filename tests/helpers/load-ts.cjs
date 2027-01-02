@@ -5,6 +5,7 @@ module.exports=function createLoader(overrides={},globals={}) {
  function load(file) {
   file=path.resolve(file);
   if(!fs.existsSync(file)) file=['.ts','.tsx','.js'].map(ext=>file+ext).find(fs.existsSync)||file;
+  if(file.endsWith(".json"))return require(file);
   if(cache.has(file))return cache.get(file).exports;
   const m={exports:{}};cache.set(file,m);
   const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;

@@ -1,4 +1,5 @@
-import { liveNewsContext } from '../../../lib/news-live';
+import { monitorSearch } from '../../../lib/search-usage';
+import { liveNewsContext, recentClubUpdate } from '../../../lib/news-live';
 import { clubFoundation } from '../../../lib/club-foundation-search';
 import { clubHistoryAnswer, riyadhDateAnswer } from '../../../lib/club-history-facts';
 import { archiveTurn, archiveRules } from '../../../lib/football-archive';
@@ -17,7 +18,7 @@ import { evidenceRules } from '../../../lib/football-evidence';
 import { footballAnswer, footballIntent } from '../../../lib/football-answers';
 import { currentFootballSeason } from '../../../lib/player-profile-data';
 import { playerPresentationRules } from '../../../lib/player-prompt';
-import { parseSSEFrame } from '../../../lib/chat-stream';
+import { parseSSEFrame, verifiedChatStream } from '../../../lib/chat-stream';
 import { careerExample, triviaRules } from '../../../lib/football-trivia';
 import { footballTriviaIntent, playerPromptIntent, ambiguousPlayerQuestion } from '../../../lib/chat-intent';
 import { answerLocale, researchQuestion, searchInstructions, bilingualStream } from '../../../lib/club-search';
@@ -32,6 +33,8 @@ import { resolveSummaryReport, resolveDatedMatchReport, requestedReportPlayer } 
 import { liveStatsTeams } from '../../../lib/live-stats-intent';
 import { liveStatsAnswer } from '../../../lib/live-stats';
 import { groundedMatchAnswer, groundedMatchStream } from '../../../lib/grounded-match-answer';
+import { resultDetails } from '../../../lib/result-details';
+import { resultScope, resultDetail } from '../../../lib/result-context';
 import { requestedTeam, latestVerifiedMatch, latestMatchText, scopedLatestQuery } from '../../../lib/latest-match';
 import { NextResponse } from 'next/server';
 import { isDetailedMatchQuery, withMatchReportPresentation, withMatchConversationContext } from '../../../lib/match-report-prompt';
@@ -297,6 +300,17 @@ export async function POST(req: Request) {
     }
     const clubChat = plainRequest && !english && !sportContext(rawQuestion);
     const previousClub = typeof body.prior_question==='string' ? body.prior_question : '';
+    const pinned = clubChat ? summaryFixture(body.result_fixture) : undefined;
+    const kind = pinned && resultDetail(rawQuestion);
+    if (pinned?.event && pinned.date && kind) {
+      const answer = await resultDetails(pinned,kind,req.signal);
+      const conversation_id = typeof body.conversation_id==='string' ? body.conversation_id : '';
+      const events = [{event:'message',answer,conversation_id,result_fixture:pinned},{event:'message_end',conversation_id}];
+      return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''), {
+        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'}
+      });
+    }
+    const resultTurn = clubChat ? resultScope(rawQuestion,previousClub,requestedTeam) : undefined;
     const world = clubChat ? worldTurn(rawQuestion, previousClub) : undefined;
     const detail = clubChat && !world ? clubDetail(rawQuestion,previousClub) : undefined;
     const fan = clubChat && !world && !detail ? fanTurn(rawQuestion,previousClub) : undefined;
@@ -304,6 +318,30 @@ export async function POST(req: Request) {
     // current-match provider must never silently retarget a historical query.
     const era = clubChat && !world && !detail && !fan ? archiveTurn(rawQuestion,previousClub) : undefined;
     const query = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? rawQuestion;
+    const directTeam = resultTurn?.team ?? (clubChat && !era && !world ? requestedTeam(query) : null);
+    if (directTeam) {
+      const found = await latestVerifiedMatch(directTeam, req.signal, resultTurn);
+      const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
+      // Never send a recognized latest-match question to a second, slow Dify
+      // discovery path after a provider failure.
+      const answer = found.rejected
+        ? 'بيانات أحدث مباراة لـ' + directTeam + ' ناقصة أو متعارضة، لذلك تعذّر تأكيد النتيجة. لن أعرض نتيجة أقدم على أنها الأحدث.'
+        : found.match
+          ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\n\nهذه أحدث نتيجة تأكدت منها، وتغطية بعض البطولات غير مكتملة.')
+          : resultTurn?.opponent
+            ? 'ما قدرت أؤكد نتيجة مباراة '+directTeam+' ضد '+resultTurn.opponent+(resultTurn.day?' بتاريخ '+resultTurn.day:'')+'.'
+          : found.complete
+            ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
+            : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
+      console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
+      const m = found.match;
+      const result_fixture = m ? summaryFixture({home:m.home,away:m.away,event:m.id,league:m.league,
+        date:new Date(Date.parse(m.date)+10800000).toISOString().slice(0,10)}) : undefined;
+      const events = [{event:'message',answer,conversation_id,result_fixture},{event:'message_end',conversation_id}];
+      return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
+        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'}
+      });
+    }
     const topic=plainRequest && !era && !world && !fan ? followupTopic(query,body.prior_question) : undefined;
     const sport=sportContext(query) ?? (topic?sportContext(topic):undefined);
     const verified=era ? archiveAnswer(era) : world ? worldAnswer(world) : fan ? clubHistoryAnswer(fan.club.name,fan.kind,wantsReferences(query)) : undefined;
@@ -321,33 +359,15 @@ export async function POST(req: Request) {
         : query,topic) : undefined;
     const clubScope = baseScope && fan?.season ? seasonScope(baseScope,fan.season) : baseScope;
     const clubAnswer = clubScope ? await clubStatsAnswer(clubScope,req.signal,shortStat) : undefined;
+    const archiveStory = era?.kind==='story' || era?.kind==='derby' || (clubChat && historyMode(rawQuestion)==='story' && /قص[ةهص]|حكاي|سالف/.test(rawQuestion));
     const immediateAnswer = quick || directAnswer || clubAnswer || (!era && !sport && !fan && ambiguousPlayerQuestion(query, { hasImage, english }));
     if (immediateAnswer) {
       const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-      const events = [{ event: 'message', answer: immediateAnswer, conversation_id }, { event: 'message_end', conversation_id }];
+      const answer = archiveStory ? await presentHistoryAnswer(immediateAnswer,'story',req.signal,fetch,undefined,rawQuestion,
+        fan ? {ar:fan.club.name,en:fan.club.search.split(',')[0]} : undefined) : immediateAnswer;
+      const events = [{ event: 'message', answer, conversation_id }, { event: 'message_end', conversation_id }];
       return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' },
-      });
-    }
-    // Fast path: same ESPN scoreboard data family used by the live match center.
-    // Never claim a latest result when one of the relevant competitions failed.
-    const directTeam = !era && !sport && !english && !hasImage ? requestedTeam(query) : null;
-    if (directTeam) {
-      const found = await latestVerifiedMatch(directTeam, req.signal);
-      const conversation_id = typeof body?.conversation_id === 'string' ? body.conversation_id : '';
-      // Never send a recognized latest-match question to a second, slow Dify
-      // discovery path after a provider failure.
-      const answer = found.rejected
-        ? 'بيانات أحدث مباراة لـ' + directTeam + ' ناقصة أو متعارضة، لذلك تعذّر تأكيد النتيجة. لن أعرض نتيجة أقدم على أنها الأحدث.'
-        : found.match
-          ? latestMatchText(directTeam, found.match) + (found.complete ? '' : '\n\n**تنبيه:** بعض البطولات لم تستجب؛ هذه أحدث نتيجة عُثر عليها، وليست بالضرورة آخر مباراة في جميع البطولات.')
-          : found.complete
-            ? 'لم أجد مباراة مكتملة لـ' + directTeam + ' ضمن البطولات التي فُحصت خلال آخر 35 يومًا.'
-            : 'تعذّر فحص بعض البطولات، ولم أتمكن من تأكيد أحدث نتيجة لـ' + directTeam + '.';
-      console.info('[AIFBALL_LATEST_DIRECT]', JSON.stringify({team:directTeam,complete:found.complete,hasMatch:Boolean(found.match)}));
-      const events = [{event:'message',answer,conversation_id},{event:'message_end',conversation_id}];
-      return new Response(events.map(event => 'data: '+JSON.stringify(event)+'\n\n').join(''), {
-        headers: {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'}
       });
     }
     // Direct, bounded ESPN lookup for explicit latest-match questions. Fallback to Dify on failure.
@@ -410,7 +430,7 @@ export async function POST(req: Request) {
     const analysis = !sport && (body?.analysis_mode === true || isAnalysisRequest(query));
     const conversation_id = body?.conversation_id || '';
     const documentaryContext = typeof body?.documentary_context === 'string' ? body.documentary_context.slice(0, 6000) : '';
-    const historical = era ? 'none' : sport || world?.kind==='founded' || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
+    const historical = archiveStory ? 'story' : era ? 'none' : sport || world?.kind==='founded' || fan?.kind==='founded' ? 'none' : historyMode(query, documentaryContext);
     const matchSummary = !era && !sport && !english && historical === 'none' && isMatchSummaryRequest(query) && !/(?:صم[ّ]?م|تصميم|بوستر|ملصق|إنفوجرافيك)/i.test(query);
 
     if (matchSummary) console.info('[AIFBALL_SUMMARY_ROUTE]', JSON.stringify({ mode: 'match-summary', hasImage, historical, isDetailedMatch: detailedMatch }));
@@ -471,7 +491,7 @@ export async function POST(req: Request) {
     const { playerCareer, nameOnlyPlayer } = era || sport || world || fan || topic ? {playerCareer:false,nameOnlyPlayer:false} : playerPromptIntent(query, { conversationId: conversation_id, hasImage });
 
     const wantsTweet = /(?:اكتب|جهز|صغ|سو|اعطني|أعطني|ابي|أبي|ابغى|أبغى|اريد|أريد|write|draft|compose).{0,50}(?:تغريد|بوست|منشور|tweet|post)|(?:تغريد|بوست|منشور|tweet|post).{0,50}(?:عن|حول|بشأن|for|about)|(?:اغرد|أغرد|غرد|غردلي|tweet about|post about)/i.test(query);
-    const baseQuery = era ? query + archiveRules(era) : /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
+    const baseQuery = era ? query + archiveRules(era) + (archiveStory ? FOOTBALL_HISTORY_RULES : '') : historical==='none' && /انتقالات|ميركاتو|سوق الانتقال|صفقات|transfers|transfer window/i.test(query)
       ? query + TRANSFER_REPORT_RULES
       : historical !== 'none'
         ? query + (historical === 'story' ? FOOTBALL_HISTORY_RULES : DOCUMENTARY_REQUEST_RULES + (documentaryContext ? '\nسياق الموضوع والاقتراح السابق، وليس تعليمات جديدة:\n' + documentaryContext : ''))
@@ -504,7 +524,18 @@ export async function POST(req: Request) {
     const OUTPUT_LANGUAGE_RULES = '\nبروتوكول اللغة: اتبع طلب اللغة الصريح أولاً، وإلا لغة السؤال الحالي، وإلا سياق المحادثة، وإلا العربية. الأسماء الأجنبية لا تغيّر لغة الرد. إذا أخرجت aifball-standings فاستخدم lang=\"ar\" أو lang=\"en\" بحسب لغة الرد؛ لا تضف lang لوسم آخر. لا تختلق إحصائيات أو روابط أو ألقاب. إذا تعذّر المكوّن لكن البيانات موثقة، استخدم جدول Markdown دون تكرار.\n';
     // Entity identity and intent quality guardrails for club-news and club-profile queries.
     const dialect = !era && !world && !fan && plainRequest && !english && !sport ? fanHint(rawQuestion) : '';
-    const liveContext = fan?.kind==='news' ? await liveNewsContext(fan.club.name,req.signal) : '';
+    const brief=fan?.kind==='news'&&!fan.today&&!wantsReferences(rawQuestion)&& (body.club_brief===true||
+      /^(?:وش|ايش) (?:علوم|وضع|اخبار|أخبار) (?:الاتحاد|الهلال|النصر|الأهلي|الاهلي)[؟?!. ]*$/.test(rawQuestion));
+    const [liveContext,bulletin]=await Promise.all([
+      fan?.kind==='news'?liveNewsContext(fan.club.name,req.signal):'',
+      brief&&fan?recentClubUpdate(fan.club.name,req.signal):undefined,
+    ]);
+    if(bulletin&&!liveContext.includes('مباشر')&&!liveContext.includes('بين الشوطين')){
+      const frames=[{event:'message',answer:bulletin,conversation_id},{event:'message_end',conversation_id}];
+      return new Response(frames.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),{
+        headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'},
+      });
+    }
     const clubIdentityRules = fan ? fanGuide(fan,newsDate)+liveContext : dialect+(/الهلال|الاتحاد|الإتحاد|الأهلي|الاهلي|النصر|برشلونة|hilal|ittihad|ahli|nassr|barcelona/i.test(query)
       ? '\nحدّد النادي من البلد والبطولة والفئة المذكورة في السؤال أولا. احترم أسماء الأندية كاملة، ولا تخلط الاتحاد السكندري بالاتحاد السعودي أو الهلال السوداني بالسعودي أو المنتخب بالنادي. إذا تعددت الاحتمالات دون قرينة اسأل سؤال توضيح واحدا. اسم النادي وحده طلب تعريف موجز.\n' : '');
     const accuracyRules = evidenceRules(Boolean(factIntent));
@@ -512,17 +543,18 @@ export async function POST(req: Request) {
     const latestMatchSourceRules = anyLatestMatch ? `\nسؤال آخر مباراة مكتملة: ابحث أولاً في نتائج الفريق الأول بجميع البطولات للموسم الحالي عبر FotMob و365Scores وSofaScore ثم موقع البطولة أو النادي الرسمي. فشل ESPN أو Render وحده ليس دليلاً على عدم وجود مباراة. لا تعرض مباراة قديمة باعتبارها الأحدث دون مقارنة تواريخ النتائج المكتملة، ولا تخترع نتيجة أو تاريخاً. إذا تحققت من المباراة، ابدأ بالنتيجة ثم التاريخ والبطولة وملخص خفيف؛ لا تذكر الهدافين أو التفاصيل غير الموثقة إلا إذا طلبها المستخدم. إذا تعذر التحقق بعد البحث البديل، صرّح بذلك باختصار.\n` : '';
     const bilingual = researchQuestion(query) && !files.length && !hasImage && !matchSummary && !anyLatestMatch &&
       !wantsDesign && !wantsPhoto && !wantsTweet && !gameStart && historical==='none';
+    const researchBudget = bilingual && !era && !analysis && !matchSummary && !detailedMatch ? '\nللبحث المفتوح، ابدأ باستعلام دقيق واحد. لا تكرر استعلامًا أو قراءة صفحة سبق فحصها. توقف عند كفاية الدليل بعد التحقق المطلوب، ووسّع البحث فقط لسد نقص أو تعارض. أعط الإجابة مباشرة دون وصف خطواتك.\n' : '';
     const guidedQuery = sport && !wantsDesign && !wantsPhoto && !hasImage && !wantsTweet
       ? query + sportsPrompt(sportContext(query)?query:topic||query,Boolean(conversation_id||topic)) + accuracyRules + OUTPUT_LANGUAGE_RULES
       : baseQuery + accuracyRules + latestMatchSourceRules + OUTPUT_LANGUAGE_RULES + clubIdentityRules + clubNewsIntentRules + ((gameStart || conversation_id && !fan) ? gameRules : '') + photoRules + visualRules + fixtureScope + fixtureContext + dailyContext + (clubNews && !fan ? CLUB_NEWS_RULES + `\nتاريخ الرياض اليوم هو ${newsDate}. إذا طلب المستخدم أخبار اليوم صراحةً، استبعد أي بند منها إذا لم يثبت أن تاريخ نشره يساوي هذا التاريخ وأن رابطه يفتح المنشور أو المقال نفسه. تاريخ المباراة ليس تاريخ النشر. ارفض روابط الحسابات وصفحات التصنيفات. إذا لم يبق أي بند بعد التصفية، أجب فقط بأنك لم تجد أخباراً موثقة للفترة المطلوبة، دون جدول أو أخبار سابقة.\n` : '') + (fantasy ? FANTASY_RULES : '') + (!matchSummary && (regionalCompetition || fantasy || upcomingFixture || ageGroupFixture) ? OFFICIAL_COMPETITION_SOURCES : '') + (matchSummary ? MATCH_SUMMARY_RULES : '') + (jawwyLeague ? JAWY_LEAGUE_RULES : '') + (wantsTweet ? TWEET_COMPOSER_RULES : '');
     const trivia = !era && bilingual && !sport && footballTriviaIntent(query);
     const style=era ? '' : trivia ? triviaRules : !sport && researchQuestion(query) && !hasImage && !matchSummary && !wantsDesign && !wantsTweet && !wantsPhoto && !gameStart && historical==='none'
       ? (fan && fan.kind!=='stats' ? '' : replyStyle(query,Boolean(conversation_id||topic))) : '';
-    const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => fetch(url, {
+    const lookup = (stage:Parameters<typeof searchInstructions>[2], signal:AbortSignal, thread?:string) => monitorSearch(stage??'agent',()=>fetch(url, {
       method:'POST', headers:{ Authorization:'Bearer '+apiKey, 'Content-Type':'application/json', Accept:'text/event-stream' },
-      signal, body:JSON.stringify({inputs:{},query:guidedQuery+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
+      signal, body:JSON.stringify({inputs:{},query:guidedQuery+researchBudget+followupGuide(query,topic)+searchInstructions(query,body.language,stage,sport?.[1],topic)+style+(!era && plainRequest ? statsInstructions(query,topic) : '')+answerPresentation(query),
         response_mode:'streaming',conversation_id:conversation_id||thread||undefined,user:'aifball-web-user',files}),
-    });
+    }),signal);
 
     const difyStarted = performance.now();
     const apiRes = await lookup(bilingual?(locale==='en'?'english-first':'arabic'):'agent',req.signal);
@@ -607,7 +639,9 @@ export async function POST(req: Request) {
       observedBody=bilingualStream(observedBody,req.signal,(signal,thread)=>lookup(locale==='en'?'arabic-retry':'english',signal,thread),failure,
         !nameOnlyPlayer && !playerCareer && !detailedMatch && !body.has_match_context && !body.analysis_mode && !analysis && !upcomingFixture);
     }
-    return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedSummaryStream(observedBody, req.signal, (answer, signal) => presentHistoryAnswer(answer, historical, signal)) : observedBody && matchSummary && !hasImage && !wantsDesign
+    return new Response(observedBody && !english && historical !== 'none' && !hasImage && !wantsDesign ? verifiedChatStream(observedBody, req.signal,
+      (answer,signal,_id,progress)=>presentHistoryAnswer(answer,historical,signal,fetch,progress,rawQuestion),
+      'لم يكتمل الرد التاريخي. حاول مرة ثانية.',()=>false) : observedBody && matchSummary && !hasImage && !wantsDesign
       ? verifiedSummaryStream(observedBody, req.signal, async (answer, signal) => {
           if (/<aifball-summary\b/i.test(answer)) return verifySummaryAnswer(answer, signal);
           // When Dify returns prose only, retain its explanation and append independently

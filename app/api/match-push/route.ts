@@ -1,3 +1,4 @@
+export const maxDuration=100;
 const reply = (data: object, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
     const base = new URL(process.env.AIFBALL_RENDER_API_URL || '');
     if (!token || base.protocol !== 'https:' || base.href !== base.origin + '/') return reply({}, 503);
     const result = await fetch(base.origin + '/match-push/device', {
-      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(25000),
+      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.any([req.signal,AbortSignal.timeout(85000)]),
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: raw,
     });

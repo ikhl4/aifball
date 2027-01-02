@@ -1,6 +1,9 @@
 
 'use client';
 
+import { requestedTeam } from '../lib/latest-match';
+import { resultScope, resultDetail, wantsNews } from '../lib/result-context';
+
 import { statisticalTurn } from '../lib/football-stats';
 import { visibleAnswer, nextReplyFrame } from '../lib/reply-display';
 
@@ -84,6 +87,7 @@ interface Message {
   feedback?: 'like' | 'dislike' | null;
   thinkingTime?: number;
   highlightFixture?: SummaryFixture;
+  resultFixture?: SummaryFixture;
   highlightVideo?: { url: string; title?: string; channel?: string; canEmbed?: boolean };
 }
 
@@ -725,7 +729,7 @@ function renderFormattedText(
       }
 
       if (name === 'aifball-documentary') {
-        const decoded = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value.replace(/&quot;/g, '"').replace(/&amp;/g, '&')]));
+        const decoded = Object.fromEntries(Object.entries(attrs).map(([key, value]) => [key, value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')]));
         elements.push(<DocumentaryVideo key={i} attrs={decoded} />);
         continue;
       }
@@ -994,6 +998,9 @@ export default function FootPlayChat() {
   const careerChips = !loading && lastMessage?.role === 'assistant'
     ? careerQuestions(lastMessage.userQuery || '', lastMessage.content, suggestionsEn) : undefined;
   const tableChips = !loading && lastMessage?.role === 'assistant' ? tableQuestions(lastMessage.content, suggestionsEn) : undefined;
+  const resultChips = lastMessage?.resultFixture && !suggestionsEn
+    ? ['من سجل؟','إحصائيات المباراة','متى كانت المباراة؟','كم انتهت؟'].filter(q=>resultDetail(q)!==resultDetail(lastMessage.userQuery || '')).slice(0,3)
+    : undefined;
   const teamChips = React.useMemo(() => lastClubQuery ? clubQuestions(lastClubQuery, suggestionsEn) : undefined, [lastClubQuery, suggestionsEn]);
   const suggestion = (ar:string,en:string) => suggestionsEn ? en : ar;
   useEffect(() => {
@@ -1551,7 +1558,9 @@ export default function FootPlayChat() {
       ? previousAnswer.askTopic ?? previousAnswer.clubQuery ?? previousAnswer.userQuery ?? '' : '';
     const responseLanguage = answerLocale(query, language);
     const liveStats = !files.length && !!liveStatsTeams(query);
-    const fixture = responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
+    const pinned = responseLanguage === 'ar' && previousText && !files.length && resultDetail(query)
+      ? summaryFixture(previousAnswer?.resultFixture) : undefined;
+    const fixture = !pinned && responseLanguage === 'ar' ? statsFollowup(query, previousText, previousAnswer?.role === 'assistant' && previousAnswer.highlightVideo ? previousAnswer.highlightFixture : undefined) : undefined;
     followTail.current = true;
     const base = retryLast && previousAnswer?.role === "assistant" && messages.at(-2)?.content === query ? messages.slice(0,-1) : [...messages, userMsg];
 
@@ -1569,7 +1578,7 @@ export default function FootPlayChat() {
       ? careerFollowup(query, previousAnswer.userQuery || '', previousText) : undefined;
     // Reviewed finals, definitions and their bounded follow-ups need no network round trip.
     // Never substitute a static answer for an attachment, match or analysis.
-    if (!liveStats && !fixture && !files.length && !analysisModeForQuery(query, previousText)) {
+    if (!pinned && !liveStats && !fixture && !files.length && !analysisModeForQuery(query, previousText)) {
       const locale = responseLanguage;
       const calculation = mathTurn(query, priorTopic, previousText, locale);
       const content = instantMath(query, locale) ?? calculation?.answer
@@ -1581,15 +1590,17 @@ export default function FootPlayChat() {
         return;
       }
     }
-    const clubChat = !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
-    const priorClub = previousText && !/<aifball-/i.test(previousText) ? lastClubQuery || '' : '';
-    const world = clubChat ? worldTurn(query, priorClub) : undefined;
+    const clubChat = !pinned && !liveStats && !files.length && !fixture && responseLanguage==='ar' && !analysisModeForQuery(query,previousText) && !sportContext(query);
+    const priorClub = previousText && !/<aifball-(?!documentary)/i.test(previousText) ? lastClubQuery || '' : '';
+    const resultTurn = clubChat ? resultScope(query,priorClub,requestedTeam) : undefined;
+    const world = clubChat && !resultTurn ? worldTurn(query, priorClub) : undefined;
     const detail = clubChat && !world ? clubDetail(query,priorClub) : undefined;
     const fan = clubChat && !world && !detail ? fanTurn(query,priorClub) : undefined;
     const era = clubChat && !world && !detail && !fan ? archiveTurn(query,priorClub) : undefined;
-    const clubQuery = era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
+    const clubQuery = pinned ? priorClub : resultTurn?.query ?? era?.query ?? world?.query ?? detail?.query ?? fan?.query ?? (previousText && !fixture && !/<aifball-/i.test(previousText) && !analysisModeForQuery(query, previousText)
       ? clubFollowup(query, lastClubQuery || '') : undefined);
-    const instant = clubChat && !world && !detail && !era
+    const storyRequest = clubChat && /قص[ةهص]|قصته|حكاي|سالف|سوالف/.test(query);
+    const instant = !storyRequest && !resultTurn && clubChat && !world && !detail && !era
       ? (fan ? clubHistoryAnswer(fan.club.name, fan.kind, fan.query.endsWith(' مع المصادر')) : riyadhDateAnswer(query))
       : undefined;
     if (instant) {
@@ -1598,7 +1609,7 @@ export default function FootPlayChat() {
       saveSession(id, conversationId, result);
       return;
     }
-    const scopedQuestion = liveStats ? query : fixture ? statsQuestion(fixture)
+    const scopedQuestion = pinned || storyRequest ? query : resultTurn ? resultTurn.query : liveStats ? query : fixture ? statsQuestion(fixture)
       : era?.query ?? careerQuery ?? (!analysisModeForQuery(query,previousText) ? finalResearchQuery(query, previousText, answerLocale(query, language)) : undefined)
         ?? rankingFollowup(query,previousText) ?? definitionFollowup(query,previousText)
         ?? (world || detail ? clubQuery : tableFollowup(query, previousText) ?? clubQuery)
@@ -1771,7 +1782,7 @@ export default function FootPlayChat() {
 
     try {
       // Resolve fixture follow-ups directly against the stats provider, not a new background generation.
-      if (!liveStats && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
+      if (!storyRequest && !pinned && !liveStats && !resultTurn && !requestedTeam(scopedQuestion) && !fan?.season && user?.id && files.length === 0 && !fixture && !topic && !researchQuestion(scopedQuestion)) {
         const key = crypto.randomUUID();
         const durable = await startChatJob({ query: scopedQuestion, language, conversation_id: conversationId, idempotency_key: key }, controller.signal);
         if (controller.signal.aborted) return;
@@ -1838,6 +1849,7 @@ export default function FootPlayChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: scopedQuestion,
+          ...(fan?.kind==='news'&&/^(وش|ايش) (علوم|وضع|اخبار|أخبار) (الاتحاد|الهلال|النصر|الأهلي|الاهلي)[؟?!. ]*$/.test(query)?{club_brief:true}:{}),
           ...(topic ? { prior_question: topic } : {}),
           language,
           conversation_id: conversationId,
@@ -1847,6 +1859,7 @@ export default function FootPlayChat() {
             const topic = [...messages].reverse().find(m => m.role === 'user');
             return [topic?.content || '', previous.content].join('\n').slice(0, 6000);
           })(),
+          ...(pinned ? { result_fixture: pinned } : {}),
           ...(fixture ? { summary_fixture: fixture } : {}),
           has_match_context: Boolean(fixture) || /<aifball-match-report\b/i.test(previousText),
           analysis_mode: analysisModeForQuery(query, messages[messages.length - 1]?.role === 'assistant' ? messages[messages.length - 1].content : ''),
@@ -1873,6 +1886,10 @@ export default function FootPlayChat() {
         }
         if (event.event === 'workflow_started') workflowStarted = true;
         if (controller.signal.aborted || !ownsStream()) return false;
+        const resultFixture = summaryFixture(event.result_fixture);
+        if (resultFixture?.event && resultFixture.date) {
+          latest = [...base,{...latest[latest.length-1],resultFixture}];
+        }
         const phase = replyPhase(event);
         if (phase && !receivedAnswer && ownsView()) setReplyStage(phase);
         const next = streamedAnswer.apply(event);
@@ -2497,7 +2514,7 @@ export default function FootPlayChat() {
                           </StreamingFadeContext.Provider>
                           {msg.highlightVideo && <ChatVideoCard url={msg.highlightVideo.url} title={msg.highlightVideo.title} channel={msg.highlightVideo.channel} canEmbed={msg.highlightVideo.canEmbed} isDark={isDarkMode} />}
                           {!(loading && index === messages.length - 1) &&
-                            /(?:آخر|اخر|أبرز|ابرز|جديد|عاجل|اخبار|أخبار|مستجدات|شائعات|انتقالات|صفقات|news|transfers)/i.test(msg.userQuery || '') && (
+                            wantsNews(msg.userQuery || '') && (
                               <FootballNewsCards
                                 category={/(?:انتقالات|صفقات|ميركاتو|transfers)/i.test(msg.userQuery || '') ? 'transfers' : 'general'}
                                 isDark={isDarkMode}
@@ -2629,7 +2646,7 @@ export default function FootPlayChat() {
                         {!loading && !failed && index === messages.length - 1 && msg.content.trim() && (
                           <section aria-label={suggestion('أسئلة مقترحة', 'Suggested questions')}>
                             <div className="ask-options">
-                              {(finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
+                              {(resultChips ?? finalQuestions(msg.content, suggestionsEn) ?? conceptQuestions(msg.content, suggestionsEn) ?? careerChips ?? sportChips ?? tableChips ?? teamChips ?? ((msg.content.includes('<aifball-player') || /اللاعب|مسير|راتب|عقد|قيمة سوقية|player|career/i.test(msg.userQuery ?? '')) ? playerFollowUpQuestions(msg.userQuery || '', msg.content, suggestionsEn) : /مبار|إحصا|احصا|نتائج|تشكيل|match|stats/i.test(msg.userQuery ?? '') ? [
                                 suggestion('أعطني ملخص المباريات المذكورة في الرد.', 'Summarize the matches mentioned above.'),
                                 suggestion('ما المباريات القادمة للفرق المذكورة؟', 'What are the next matches for these teams?'),
                                 suggestion('من أبرز لاعب في المباراة؟ اعرض أداءه بالأرقام.', 'Who was the standout player? Show their statistics.'),

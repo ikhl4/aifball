@@ -100,10 +100,10 @@ export function mergeNews(items:Story[],now:number) {
   return merged.slice(0,100);
 }
 
-async function readFeed(source:Source,url:string,refresh:boolean) {
+async function readFeed(source:Source,url:string,refresh:boolean,signal?:AbortSignal) {
   const response=await fetch(url,{
     ...(refresh?{cache:'no-store' as const}:{next:{revalidate:120}}),
-    signal:AbortSignal.timeout(6500),headers:{Accept:'application/rss+xml,application/xml,text/xml'},
+    signal:signal??AbortSignal.timeout(6500),headers:{Accept:'application/rss+xml,application/xml,text/xml'},
   });
   if(!response.ok || !response.body)throw new Error('Unavailable feed');
   const reader=response.body.getReader(), decoder=new TextDecoder();
@@ -127,4 +127,10 @@ export async function worldNews(refresh:boolean) {
     status:failed===results.length?'upstream_unavailable':failed?'partial':'ok',
     provider:'arabic_rss',windowHours:24,posts,failedSearches:failed,updatedAt:new Date(now).toISOString(),
   };
+}
+
+export async function readSaudiHeadlines(signal:AbortSignal){
+  const local=feeds.filter(([key])=>key==='riyadh'||key==='saudi');
+  const results=await Promise.allSettled(local.map(([key,url])=>readFeed(key,url,false,signal)));
+  return mergeNews(results.flatMap(r=>r.status==='fulfilled'?r.value:[]),Date.now());
 }

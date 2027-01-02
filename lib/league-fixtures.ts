@@ -19,10 +19,10 @@ export function rangesFor(league:string,season:number){
 }
 export type Side = {name:string; arabic?:string; logo:string};
 export type Fixture = {
-  id:string; time:number; round:number|null; phase?:string; home:Side; away:Side;
+  refreshed?:boolean; id:string; time:number; round:number|null; phase?:string; home:Side; away:Side;
   state:'final'|'pre'|'live'|'postponed'|'cancelled'|'tbd'; score:string|null;
 };
-export type Schedule = {games:Fixture[]; source:string; season:number; partial:boolean; snapshot?:boolean};
+export type Schedule = {games:Fixture[]; source:string; season:number; partial:boolean; snapshot?:boolean; refreshedCount?:number};
 export function roundNumber(value:unknown):number|null {
   const match = String(value ?? '').trim().match(/^(?:(?:Regular Season -|Round|Gameweek|Matchday)\s*)?(\d{1,2})$/i);
   return match && +match[1]>0 && +match[1]<=60 ? +match[1] : null;

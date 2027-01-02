@@ -1,3 +1,4 @@
+import {refreshSaudi} from '../../../lib/saudi-fixture-refresh';
 import {COMPETITIONS} from '../../../lib/competitions';
 import {saudiFixtures} from '../../../lib/saudi-leagues';
 import {calendar} from '../../../lib/season-calendar';
@@ -30,6 +31,13 @@ export async function GET(req:Request){
   }
   const [fot,api]=domestic[league];
   const reserve=calendar(league,season);
+  if(league==='ksa.1'){
+    const saved=await reserve;
+    if(saved?.snapshot){
+      const updated=await refreshSaudi(saved);
+      if(updated.refreshedCount)return NextResponse.json(updated,{headers:{'Cache-Control':'public, s-maxage=30'}});
+    }
+  }
   let fallback:Schedule|undefined;
   if(fot)try{
     const data=await json('https://www.fotmob.com/api/data/leagues?id='+fot);
